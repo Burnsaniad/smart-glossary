@@ -9,6 +9,10 @@ This is not a generic workspace/document-vault/billing SaaS UI.
 ## Theme and Tokens
 The client will provide visual style/logo/preferences in Markdown. Until received, use existing Tailwind/shadcn/ui theme tokens; do not invent a permanent brand palette or a second token system. Light/dark mode, exact colors, typography, radius scale, spacing, and breakpoints remain TBD.
 
+### Current UI color direction
+- The current visual refresh uses emerald and teal gradients with restrained violet and lime accents, layered pale backgrounds, and translucent white surfaces.
+- This is a temporary interface direction requested by the project owner, not permanent branding. Preserve readable contrast, visible focus, and reduced-motion behavior.
+
 ## Components and Icons
 - shadcn/ui is the primary component library; Tailwind CSS is the styling system.
 - Reuse existing components and theme tokens.

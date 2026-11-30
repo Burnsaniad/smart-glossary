@@ -1,16 +1,93 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #f4fbf7;
+  --foreground: #102a24;
+  --brand-emerald: #047857;
+  --brand-teal: #0f766e;
+  --brand-lime: #d9f99d;
+}
+
+html {
+  background: var(--background);
 }
 
 body {
-  background: var(--background);
+  min-height: 100%;
+  background:
+    radial-gradient(
+      ellipse at 9% 5%,
+      rgb(167 243 208 / 34%),
+      transparent 29rem
+    ),
+    radial-gradient(
+      ellipse at 92% 18%,
+      rgb(196 181 253 / 22%),
+      transparent 27rem
+    ),
+    radial-gradient(
+      ellipse at 55% 100%,
+      rgb(253 230 138 / 18%),
+      transparent 34rem
+    ),
+    var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
 
-* { box-sizing: border-box; }
-button, input, select, textarea { font: inherit; }
-:focus-visible { outline: 3px solid #94a3b8; outline-offset: 2px; }
+* {
+  box-sizing: border-box;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid #34d399;
+  outline-offset: 3px;
+}
+
+.app-backdrop {
+  background:
+    radial-gradient(
+      ellipse at 0% 0%,
+      rgb(167 243 208 / 26%),
+      transparent 35rem
+    ),
+    radial-gradient(
+      ellipse at 100% 12%,
+      rgb(196 181 253 / 16%),
+      transparent 30rem
+    ),
+    linear-gradient(145deg, rgb(248 255 251 / 88%), rgb(245 248 255 / 84%));
+}
+
+.auth-backdrop {
+  background:
+    radial-gradient(
+      circle at 12% 18%,
+      rgb(52 211 153 / 27%),
+      transparent 20rem
+    ),
+    radial-gradient(
+      circle at 88% 78%,
+      rgb(167 139 250 / 20%),
+      transparent 23rem
+    ),
+    linear-gradient(135deg, #ecfdf5 0%, #f8fafc 52%, #f5f3ff 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

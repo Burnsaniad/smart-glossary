@@ -103,12 +103,12 @@ test("login page renders accessible credentials form", async ({ page }) => {
     "border-color",
     "rgb(0, 0, 0)",
   );
-  await expect(page.getByLabel("Email")).toHaveCSS("border-width", "1px");
+  await expect(page.getByLabel("Email")).toHaveCSS("border-width", "2px");
   await expect(page.getByLabel("Password")).toHaveCSS(
     "border-color",
     "rgb(0, 0, 0)",
   );
-  await expect(page.getByLabel("Password")).toHaveCSS("border-width", "1px");
+  await expect(page.getByLabel("Password")).toHaveCSS("border-width", "2px");
   await expect(page.getByLabel("Email")).toHaveCSS("display", "block");
   await expect(
     page.getByLabel("Email").evaluate((input) => {
@@ -151,17 +151,17 @@ test("registration page renders accessible customer account form", async ({
     "border-color",
     "rgb(0, 0, 0)",
   );
-  await expect(page.getByLabel("Name")).toHaveCSS("border-width", "1px");
+  await expect(page.getByLabel("Name")).toHaveCSS("border-width", "2px");
   await expect(page.getByLabel("Email")).toHaveCSS(
     "border-color",
     "rgb(0, 0, 0)",
   );
-  await expect(page.getByLabel("Email")).toHaveCSS("border-width", "1px");
+  await expect(page.getByLabel("Email")).toHaveCSS("border-width", "2px");
   await expect(page.getByLabel("Password")).toHaveCSS(
     "border-color",
     "rgb(0, 0, 0)",
   );
-  await expect(page.getByLabel("Password")).toHaveCSS("border-width", "1px");
+  await expect(page.getByLabel("Password")).toHaveCSS("border-width", "2px");
   await expect(page.getByLabel("Name")).toHaveCSS("display", "block");
   await expect(
     page.getByLabel("Name").evaluate((input) => {
