@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 type MockResponse = Record<string, unknown> | ((route: Route) => Promise<void>);
+type MockRole = "CUSTOMER" | "SHOP_OWNER" | "SHOP_STAFF" | "ADMIN";
 
 const shop = {
   id: "shop-1",
@@ -43,7 +44,7 @@ const order = {
 
 async function installApiMocks(
   page: Page,
-  role: "CUSTOMER" | "SHOP_OWNER" | "SHOP_STAFF" | "ADMIN",
+  role: MockRole | (() => MockRole),
   handlers: Record<string, MockResponse>,
 ) {
   await page.route("**/api/v1/**", async (route) => {
@@ -51,15 +52,16 @@ async function installApiMocks(
     const path = url.pathname.replace("/api/v1", "");
     const key = `${route.request().method()} ${path}`;
     if (path === "/auth/me" && route.request().method() === "GET") {
+      const currentRole = typeof role === "function" ? role() : role;
       await route.fulfill({
         json: {
           success: true,
           data: {
             user: {
-              id: `${role.toLowerCase()}-1`,
+              id: `${currentRole.toLowerCase()}-1`,
               name: "Test User",
               email: "test@example.com",
-              role,
+              role: currentRole,
               status: "ACTIVE",
             },
           },
@@ -220,6 +222,46 @@ test("authenticated customers are redirected to their own role dashboard", async
   await expect(page).toHaveURL(/\/customer$/);
   await expect(
     page.getByRole("heading", { name: "Approved shops" }),
+  ).toBeVisible();
+});
+
+test("customer can register a shop and reach the owner dashboard after role refresh", async ({
+  page,
+}) => {
+  let role: MockRole = "CUSTOMER";
+  await installApiMocks(page, () => role, {
+    "GET /shops": { shops: [] },
+    "POST /shops": async (route) => {
+      role = "SHOP_OWNER";
+      await route.fulfill({
+        json: {
+          success: true,
+          data: {
+            shop: {
+              id: "new-shop",
+              name: "Green Basket",
+              address: "14 Market Road",
+              status: "PENDING",
+              ownerId: "shop_owner-1",
+            },
+          },
+        },
+      });
+    },
+    "GET /shops/mine": { shops: [{ ...shop, status: "PENDING" }] },
+  });
+  await page.goto("/customer");
+  await page.getByRole("link", { name: "Register Your Shop" }).click();
+  await page.getByLabel("Shop name").fill("Green Basket");
+  await page.getByLabel("Address").fill("14 Market Road");
+  await page.getByRole("button", { name: "Submit for approval" }).click();
+
+  await expect(page.getByRole("status")).toContainText(
+    "submitted for admin approval",
+  );
+  await expect(page).toHaveURL(/\/shop$/);
+  await expect(
+    page.getByRole("heading", { name: "Shop dashboard" }),
   ).toBeVisible();
 });
 

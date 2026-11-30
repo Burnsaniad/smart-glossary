@@ -12,6 +12,7 @@ import { ErrorState, LoadingState } from "@/components/ui/status";
 const navigation: Record<UserRole, { href: string; label: string }[]> = {
   CUSTOMER: [
     { href: "/customer", label: "Shops" },
+    { href: "/customer/register-shop", label: "Register Your Shop" },
     { href: "/customer/lists", label: "Grocery Lists" },
     { href: "/customer/orders", label: "Orders" },
     { href: "/customer/budget", label: "Budget" },

@@ -11,15 +11,16 @@ This is a **multi-shop application**, not a workspace-based SaaS tenancy product
 ## 2. Product Goals
 
 1. Let customers register, sign in, browse approved grocery shops, and view each shop's catalog.
-2. Let customers create and manage multiple grocery lists.
-3. Let customers place orders using products from a shop's catalog.
-4. Let shop owners and staff process incoming orders and prepare accepted orders.
-5. Provide secure, time-limited, one-time QR pickup verification.
-6. Record cash payment confirmation separately from QR verification.
-7. Provide administrators with shop approval and platform-management capabilities.
-8. Keep the system understandable and maintainable as a modular monolith.
-9. Support responsive use on mobile, tablet, and desktop.
-10. Keep the first release English-only.
+2. Let customers submit shops for administrator approval and become shop owners.
+3. Let customers create and manage multiple grocery lists.
+4. Let customers place orders using products from a shop's catalog.
+5. Let shop owners and staff process incoming orders and prepare accepted orders.
+6. Provide secure, time-limited, one-time QR pickup verification.
+7. Record cash payment confirmation separately from QR verification.
+8. Provide administrators with shop approval and platform-management capabilities.
+9. Keep the system understandable and maintainable as a modular monolith.
+10. Support responsive use on mobile, tablet, and desktop.
+11. Keep the first release English-only.
 
 ## 3. Technology Stack
 
@@ -50,7 +51,7 @@ Do not introduce additional frameworks, infrastructure, or third-party services 
 
 The application has four roles:
 
-- `CUSTOMER`: browses shops, manages grocery lists, places and tracks orders, and presents the pickup QR code.
+- `CUSTOMER`: browses shops, manages grocery lists, places and tracks orders, presents the pickup QR code, and may register a shop for approval.
 - `SHOP_OWNER`: manages their shop, catalog, prices, product availability, and shop staff; processes shop orders.
 - `SHOP_STAFF`: works for one shop and performs authorized order, pickup, and cash-payment operations.
 - `ADMIN`: reviews and approves shop registrations and performs platform-level administration.
@@ -93,7 +94,13 @@ The client questionnaire identifies these as mandatory:
 3. Customer opens a shop and browses its categories and available products.
 4. Product prices and availability shown to the customer come from the backend catalog.
 
-### 6.2 Grocery lists
+### 6.2 Shop registration and approval
+1. An authenticated customer submits a shop name and address, with an optional phone number.
+2. The backend creates the shop with `PENDING` status and promotes the customer to `SHOP_OWNER`.
+3. An administrator reviews and approves or rejects the pending shop.
+4. Only approved shops are available for customer browsing and shop operations.
+
+### 6.3 Grocery lists
 - A customer can create and manage multiple grocery lists; each list is scoped to exactly one shop.
 - A list contains catalog product references and quantities.
 - Customers can choose to place an order using items from a grocery list.
@@ -101,7 +108,7 @@ The client questionnaire identifies these as mandatory:
 - A list checkout creates an order for that list's shop only. Mixed-shop lists and automatic splitting are not supported.
 - Preserve the customer's explicit keep-or-clear choice when placing an order from a list.
 
-### 6.3 Order placement
+### 6.4 Order placement
 1. Customer selects one shop.
 2. Customer selects catalog products and quantities, or uses eligible grocery-list items.
 3. Frontend submits product identifiers and quantities; it must not be trusted to supply authoritative prices or totals.

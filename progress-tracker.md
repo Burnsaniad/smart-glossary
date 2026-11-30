@@ -393,6 +393,14 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - [ ] Decide whether no-show expiry and unanswered change-request timeout are release blockers; do not invent policies.
 - [ ] Deployment/publishing remains unauthorized and unperformed.
 
+### Customer Shop Registration UI Follow-up (2026-12-01)
+- [x] Added the customer-facing shop application form and `Register Your Shop` navigation entry. It posts shop name, address, and optional phone to the existing `POST /api/v1/shops` API; blank phone values are omitted.
+- [x] Added client-side constraints aligned with the API and visible pending, validation, API-error, and successful-submission feedback.
+- [x] On successful submission, the page confirms the shop is pending approval and redirects to `/shop`. The owner dashboard's existing auth guard requests `/auth/me` after navigation, which reads the promoted role from the backend; no frontend role state or backend changes were required.
+- [x] Updated the project overview to document customer shop registration and its admin-approval flow.
+- [x] Verified: frontend `npm test` (15/15), `npm run type-check`, `npm run lint`, `npm run build`, and `npm run test:e2e` (28/28 desktop/mobile browser tests) all pass. The production build includes `/customer/register-shop`.
+- [x] No database operations, migrations, seeds, or backend changes were performed.
+
 ---
 
 ## Implementation Status (Verified — 2026-11-30)

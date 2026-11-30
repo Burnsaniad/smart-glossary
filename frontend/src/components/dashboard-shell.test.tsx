@@ -40,6 +40,7 @@ describe("DashboardShell", () => {
     render(<DashboardShell role="CUSTOMER" title="Orders"><p>Customer orders</p></DashboardShell>);
 
     expect(screen.getByText("Customer orders")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Register Your Shop" })).toHaveAttribute("href", "/customer/register-shop");
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 
