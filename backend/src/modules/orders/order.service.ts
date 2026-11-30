@@ -1,6 +1,7 @@
 import {
   OrderChangeAction,
   OrderChangeStatus,
+  NotificationType,
   OrderStatus,
   ShopStatus,
   UserRole,
@@ -20,8 +21,10 @@ import type {
   UpdateOrderItemsInput,
 } from './order.schemas.js';
 import { issueQrPickup } from '../qr-pickup/qr-pickup.service.js';
+import { emitNotificationEvent } from '../notifications/notification.service.js';
 
 const orderInclude = {
+  customer: { select: { id: true, email: true, name: true } },
   items: {
     include: { product: { select: { id: true, name: true, isAvailable: true } } },
   },
@@ -342,7 +345,7 @@ export async function acceptOrder(user: AuthenticatedUser, shopId: string, order
     });
     const qrPickup = await issueQrPickup(tx, orderId, acceptedAt);
 
-    return {
+    const result = {
       ...acceptedOrder,
       pickupQr: {
         id: qrPickup.id,
@@ -352,13 +355,31 @@ export async function acceptOrder(user: AuthenticatedUser, shopId: string, order
         expiresAt: qrPickup.expiresAt,
       },
     };
+    void emitNotificationEvent({
+      orderId,
+      type: NotificationType.ORDER_ACCEPTED,
+      title: 'Order accepted',
+      message: 'Your order was accepted by the shop.',
+      recipientUserIds: [acceptedOrder.customerId],
+      emailRecipientIds: [acceptedOrder.customerId],
+    });
+    return result;
   });
 }
 
 export async function rejectOrder(user: AuthenticatedUser, shopId: string, orderId: string) {
-  return transitionShopOrder(user, shopId, orderId, OrderStatus.PENDING, {
+  const order = await transitionShopOrder(user, shopId, orderId, OrderStatus.PENDING, {
     status: OrderStatus.REJECTED,
   });
+  void emitNotificationEvent({
+    orderId,
+    type: NotificationType.ORDER_REJECTED,
+    title: 'Order rejected',
+    message: 'Your order was rejected by the shop.',
+    recipientUserIds: [order.customerId],
+    emailRecipientIds: [order.customerId],
+  });
+  return order;
 }
 
 export async function startPreparation(user: AuthenticatedUser, shopId: string, orderId: string) {
@@ -384,11 +405,20 @@ export async function markReady(user: AuthenticatedUser, shopId: string, orderId
   if (pendingChange) {
     throw new ConflictError('The order has a pending customer change request');
   }
-  return prisma.customerOrder.update({
+  const readyOrder = await prisma.customerOrder.update({
     where: { id: orderId },
     data: { status: OrderStatus.READY_FOR_PICKUP, readyAt: new Date() },
     include: orderInclude,
   });
+  void emitNotificationEvent({
+    orderId,
+    type: NotificationType.ORDER_READY,
+    title: 'Order ready for pickup',
+    message: 'Your order is ready for pickup.',
+    recipientUserIds: [readyOrder.customerId],
+    emailRecipientIds: [readyOrder.customerId],
+  });
+  return readyOrder;
 }
 
 export async function createChangeRequest(

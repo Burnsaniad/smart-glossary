@@ -3,10 +3,10 @@
 Update after every meaningful planning, design, or implementation change. Mark implementation complete only after inspecting the repository and verifying it.
 
 ## Current Phase
-**Phase 8 — Payment & Order Completion — COMPLETE.**
+**Phase 9 — Notifications — COMPLETE.**
 
 ## Current Goal
-Await owner review and approval of Phase 8. Phase 9 and subsequent phases remain unstarted.
+Await owner review and approval of Phase 9. Phase 10 and subsequent phases remain unstarted.
 
 ---
 
@@ -275,6 +275,34 @@ Await owner review and approval of Phase 8. Phase 9 and subsequent phases remain
 | `npx prisma validate` | ✅ Schema valid |
 | `npx prisma migrate status` | ✅ 4 migrations; database up to date |
 
+### Phase 9: Notifications (2026-11-30)
+- [x] Added the `notifications` backend module with routes, controller, service, provider adapter, types, and tests.
+- [x] In-app notifications are persisted for accepted, rejected, ready-for-pickup, and payment-confirmed events.
+- [x] Payment completion also persists an order-completed in-app event.
+- [x] Email notifications are dispatched for acceptance, rejection, ready-for-pickup, and payment-confirmed events.
+- [x] SMS channels and frontend notification functionality remain out of scope.
+- [x] Added a development-safe Resend adapter behind an `EmailProvider` boundary.
+- [x] External delivery is skipped when `RESEND_API_KEY` is absent; no real email is sent in development/testing.
+- [x] Notification records are persisted outside external email dispatch.
+- [x] Email delivery failures do not affect successful business transactions.
+- [x] Transient Resend failures retry up to 3 attempts with 100 ms, 200 ms exponential backoff.
+- [x] Delivery success/failure is recorded with sent/failed timestamps and failure reasons.
+- [x] Duplicate notification rows are prevented with unique event keys derived from order, event type, channel, and recipient.
+- [x] In-app notifications remain available independently of email delivery status.
+- [x] Added authenticated list/read routes with user and in-app-channel ownership checks.
+- [x] Added migration `20261130000000_phase_9_notification_event_key`.
+
+### Phase 9 Verified Checks (all run, all pass)
+| Command | Result |
+|---|---|
+| `npm test` | ✅ 75/75 tests passed |
+| `npm run type-check` | ✅ No errors |
+| `npm run lint` | ✅ No errors |
+| `npm run format:check` | ✅ All files formatted |
+| `npm run build` | ✅ Compiled to `dist/` |
+| `npx prisma validate` | ✅ Schema valid |
+| `npx prisma migrate status` | ✅ 5 migrations; database up to date |
+
 ---
 
 ## Implementation Status (Verified — 2026-11-28)
@@ -288,7 +316,7 @@ Await owner review and approval of Phase 8. Phase 9 and subsequent phases remain
 - Order lifecycle: **Phase 6 complete.**
 - QR issue/replace/verify: **Implemented (Phase 7).**
 - Cash payment confirmation: **Implemented (Phase 8).**
-- Notifications: **Not implemented (Phase 9).**
+- Notifications: **Implemented (Phase 9).**
 - Docs/diagrams: All 4 PNG diagrams confirmed present in `docs/diagrams/`.
 
 ---
@@ -313,7 +341,7 @@ Await owner review and approval of Phase 8. Phase 9 and subsequent phases remain
 2. **[Resolved]** QR payload is an opaque cryptographically secure token only.
 3. **[Resolved]** The 1-hour QR validity starts at issuance after shop acceptance.
 4. **[BLOCKING Phase 6–7]** Separate no-show/order-expiry duration and timer start point. **No policy implemented in Phase 6.**
-5. **[BLOCKING Phase 9]** Email/SMS providers, event-channel matrix, retry/failure policy.
+5. **[Resolved]** In-app notifications are used for approved events; Resend email is used for acceptance, rejection, ready, and payment-confirmed events; SMS is deferred; transient email failures retry three times.
 6. **[Resolved]** Google Sign-In is not in scope for the current MVP.
 7. **[Resolved behavior / open timeout]** Post-preparation changes use explicit customer approval or decline. Decline cancels the order. Automatic timeout and approval/cancellation behavior remain undefined and `expiresAt` is not assigned.
 8. **[Post-MVP unless reprioritized]** Pantry scope, expiration window, MVP priority.

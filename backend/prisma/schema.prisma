@@ -349,6 +349,7 @@ model Notification {
   id            String              @id @default(cuid())
   userId        String
   orderId       String?
+  eventKey      String?             @unique
   type          NotificationType
   channel       NotificationChannel
   status        NotificationStatus  @default(PENDING)

@@ -36,6 +36,10 @@ const envSchema = z.object({
 
   /* Logging */
   MORGAN_FORMAT: z.enum(['combined', 'dev', 'tiny', 'short', 'common']).default('dev'),
+
+  /* Email */
+  RESEND_API_KEY: z.string().optional(),
+  RESEND_FROM_EMAIL: z.string().default('Smart Grocery Planner <onboarding@resend.dev>'),
 });
 
 function parseEnv() {

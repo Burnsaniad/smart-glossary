@@ -1,5 +1,6 @@
 import {
   OrderStatus,
+  NotificationType,
   PaymentMethod,
   PaymentStatus,
   ShopStatus,
@@ -8,6 +9,7 @@ import {
 import { getPrisma } from '../../lib/db.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
+import { emitNotificationEvent } from '../notifications/notification.service.js';
 
 async function requirePaymentShopAccess(user: AuthenticatedUser, shopId: string) {
   const prisma = getPrisma();
@@ -54,7 +56,7 @@ export async function confirmCashPayment(user: AuthenticatedUser, shopId: string
   return prisma.$transaction(async (tx) => {
     const order = await tx.customerOrder.findFirst({
       where: { id: orderId, shopId },
-      select: { id: true, shopId: true, status: true, total: true },
+      select: { id: true, shopId: true, customerId: true, status: true, total: true },
     });
     if (!order) throw new NotFoundError('Order not found in this shop');
     if (order.status !== OrderStatus.READY_FOR_PICKUP) {
@@ -116,7 +118,7 @@ export async function confirmCashPayment(user: AuthenticatedUser, shopId: string
       },
     });
 
-    return {
+    const result = {
       payment,
       order: {
         id: order.id,
@@ -124,5 +126,21 @@ export async function confirmCashPayment(user: AuthenticatedUser, shopId: string
         completedAt: confirmedAt,
       },
     };
+    void emitNotificationEvent({
+      orderId,
+      type: NotificationType.PAYMENT_CONFIRMED,
+      title: 'Payment confirmed',
+      message: 'Your cash payment was confirmed and the order is completed.',
+      recipientUserIds: [order.customerId],
+      emailRecipientIds: [order.customerId],
+    });
+    void emitNotificationEvent({
+      orderId,
+      type: NotificationType.ORDER_COMPLETED,
+      title: 'Order completed',
+      message: 'Your order pickup is complete.',
+      recipientUserIds: [order.customerId],
+    });
+    return result;
   });
 }

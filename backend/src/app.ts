@@ -33,6 +33,7 @@ import {
 } from './modules/orders/order.routes.js';
 import { qrPickupRouter, shopQrPickupRouter } from './modules/qr-pickup/qr-pickup.routes.js';
 import { paymentRouter } from './modules/payments/payment.routes.js';
+import { notificationRouter } from './modules/notifications/notification.routes.js';
 
 export function createApp() {
   const app = express();
@@ -84,6 +85,7 @@ export function createApp() {
   app.use('/api/v1', qrPickupRouter);
   app.use('/api/v1', shopQrPickupRouter);
   app.use('/api/v1', paymentRouter);
+  app.use('/api/v1/notifications', notificationRouter);
 
   /* ── 404 and error handling (must be last) ──────────────────────── */
   app.use(notFoundHandler);
