@@ -3,10 +3,10 @@
 Update after every meaningful planning, design, or implementation change. Mark implementation complete only after inspecting the repository and verifying it.
 
 ## Current Phase
-**Phase 9 — Notifications — COMPLETE.**
+**Phase 10 — Frontend Implementation — COMPLETE.**
 
 ## Current Goal
-Await owner review and approval of Phase 9. Phase 10 and subsequent phases remain unstarted.
+Await owner review and approval of Phase 10. Phase 11 and subsequent phases remain unstarted.
 
 ---
 
@@ -293,6 +293,42 @@ Await owner review and approval of Phase 9. Phase 10 and subsequent phases remai
 - [x] Added migration `20261130000000_phase_9_notification_event_key`.
 
 ### Phase 9 Verified Checks (all run, all pass)
+| Command | Result |
+|---|---|
+| `npm test` | ✅ 75/75 tests passed |
+| `npm run type-check` | ✅ No errors |
+| `npm run lint` | ✅ No errors |
+| `npm run format:check` | ✅ All files formatted |
+| `npm run build` | ✅ Compiled to `dist/` |
+| `npx prisma validate` | ✅ Schema valid |
+| `npx prisma migrate status` | ✅ 5 migrations; database up to date |
+
+### Phase 10: Frontend Implementation (2026-11-30)
+- [x] Scaffolded Next.js 16 App Router, TypeScript, and Tailwind in `frontend/`.
+- [x] Added TanStack Query, React Hook Form, Zod, Framer Motion, GSAP, Lucide, html5-qrcode, shadcn-compatible neutral primitives, and approved test tooling.
+- [x] Added environment-based backend API configuration through `NEXT_PUBLIC_API_URL`.
+- [x] Implemented customer registration/login and role-based dashboard routing.
+- [x] Implemented customer approved-shop browsing, catalogue browsing, grocery lists, monthly budget, order tracking, QR details, and notifications.
+- [x] Implemented shop dashboard, catalogue, order lifecycle, staff management, browser-camera QR verification, manual Order ID fallback, and cash-payment confirmation.
+- [x] Implemented admin pending-shop approval/rejection workflows.
+- [x] Added loading, empty, error, success, disabled, focus, and semantic status states.
+- [x] Added Vitest, React Testing Library, Playwright desktop/mobile smoke coverage, and Playwright Chromium runtime configuration.
+- [x] Verified Next.js production build and partial-prerender dynamic routes.
+- [x] Added grocery-list item management and shop catalogue create/update/delete UI workflows.
+- [x] Added neutral role-based navigation and responsive desktop/mobile layouts.
+- [x] Live backend browser integration remains subject to a running backend and seeded role data.
+- [x] Final visual branding remains intentionally neutral until client design decisions are supplied.
+
+### Phase 10 Verified Checks (frontend)
+| Command | Result |
+|---|---|
+| `npm test` | ✅ 5/5 component tests passed |
+| `npm run type-check` | ✅ No errors |
+| `npm run lint` | ✅ No errors |
+| `npm run build` | ✅ 19 routes generated |
+| `npm run test:e2e` | ✅ 4/4 desktop/mobile smoke tests passed |
+
+### Phase 10 Verified Checks (backend baseline)
 | Command | Result |
 |---|---|
 | `npm test` | ✅ 75/75 tests passed |

@@ -1,0 +1,70 @@
+export type UserRole = "CUSTOMER" | "SHOP_OWNER" | "SHOP_STAFF" | "ADMIN";
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  role: UserRole;
+  status: string;
+}
+
+export interface Shop {
+  id: string;
+  name: string;
+  address: string;
+  phone?: string;
+  status: string;
+  ownerId: string;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  description?: string;
+  price: string;
+  isAvailable: boolean;
+  categoryId: string;
+  shopId: string;
+}
+
+export interface OrderItem {
+  id: string;
+  productId: string;
+  productNameSnapshot: string;
+  unitPriceSnapshot: string;
+  quantity: number;
+  lineTotal: string;
+}
+
+export interface CustomerOrder {
+  id: string;
+  customerId: string;
+  shopId: string;
+  status: string;
+  subtotal: string;
+  total: string;
+  acceptedAt?: string;
+  preparationStartedAt?: string;
+  readyAt?: string;
+  completedAt?: string;
+  items: OrderItem[];
+  shop?: { id: string; name: string };
+  pickupQr?: {
+    id: string;
+    token: string;
+    qrCodeDataUrl: string;
+    issuedAt: string;
+    expiresAt: string;
+  };
+  changeRequests?: unknown[];
+}
+
+export interface Notification {
+  id: string;
+  type: string;
+  status: string;
+  title: string;
+  message: string;
+  createdAt: string;
+}
