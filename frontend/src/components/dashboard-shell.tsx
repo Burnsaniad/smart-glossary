@@ -20,6 +20,7 @@ const navigation: Record<UserRole, { href: string; label: string }[]> = {
   ],
   SHOP_OWNER: [
     { href: "/shop", label: "Dashboard" },
+    { href: "/shop/profile", label: "Shop profile" },
     { href: "/shop/catalogue", label: "Catalogue" },
     { href: "/shop/orders", label: "Orders" },
     { href: "/shop/pickup", label: "Pickup" },

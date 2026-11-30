@@ -163,7 +163,7 @@ export default function ShopCataloguePage() {
                 <label className="flex min-h-11 items-center gap-2 text-sm font-medium"><input name="isAvailable" type="checkbox" defaultChecked={product.isAvailable} /> Available</label>
                 <div className="flex gap-2"><Button type="submit" disabled={editProduct.isPending}>Save</Button><Button type="button" variant="danger" disabled={removeProduct.isPending} onClick={() => removeProduct.mutate(product.id)}>Remove</Button></div>
               </form>
-            ) : <><h2 className="font-semibold">{product.name}</h2><p className="mt-2 text-sm text-slate-600">£{product.price} · {product.isAvailable ? "Available" : "Unavailable"}</p></>}
+            ) : <><h2 className="font-semibold">{product.name}</h2><p className="mt-2 text-sm text-slate-600">৳{product.price} / {product.unit} · {product.isAvailable ? "Available" : "Unavailable"}</p></>}
           </Card>
         ))}
       </div>

@@ -13,7 +13,7 @@ export interface Shop {
   id: string;
   name: string;
   address: string;
-  phone?: string;
+  phone?: string | null;
   status: string;
   ownerId: string;
 }
@@ -23,6 +23,7 @@ export interface Product {
   name: string;
   description?: string;
   price: string;
+  unit: string;
   isAvailable: boolean;
   categoryId: string;
   shopId: string;

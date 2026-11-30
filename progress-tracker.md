@@ -401,6 +401,16 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - [x] Verified: frontend `npm test` (15/15), `npm run type-check`, `npm run lint`, `npm run build`, and `npm run test:e2e` (28/28 desktop/mobile browser tests) all pass. The production build includes `/customer/register-shop`.
 - [x] No database operations, migrations, seeds, or backend changes were performed.
 
+### Frontend API Integration Audit and Follow-up
+- [x] Audited the backend route groups for authentication, shops/admin approval, catalogue, grocery lists, budgets, orders/change requests, QR pickup, cash payments, and notifications against frontend pages, API calls, and role navigation.
+- [x] Added owner-only shop profile editing through `PATCH /shops/:shopId`, public shop details and category filtering, month-specific budget retrieval/editing, grocery-list rename/deletion, and shop-side replacement QR presentation for ready orders.
+- [x] Reconciled displayed prices and budgets in the touched customer/shop workflows to BDT (৳); no database or backend changes were made.
+- [x] Added role-navigation coverage and desktop/mobile browser scenarios for the newly integrated workflows.
+- [x] Verified: `npm --prefix frontend test` (17/17), `npm --prefix frontend run type-check`, `npm --prefix frontend run lint`, `npm --prefix frontend run build`, and `npm --prefix frontend run test:e2e` (38/38 desktop/mobile scenarios) all pass. `git diff --check` passes.
+- [x] Browser tests use intercepted API responses. They verify frontend workflows, not a live frontend-to-backend/database integration; that remains blocked by the Phase 11 isolated PostgreSQL requirement.
+- [ ] Follow-up backend limitation: customer QR retrieval exposes QR status/metadata, not the original one-time QR token/image. After leaving the issuance/replacement view, the customer cannot recover that QR image without another replacement. Backend/API change is outside this frontend-only scope.
+- [x] No distinct UI was added for `GET /shops/:shopId/products/:productId` or shop-order detail because each returns data already present in the corresponding public catalogue or shop-order list. `/catalogue` is a duplicate route mount of the canonical `/shops` catalogue routes. Budget checking is exercised through checkout preflight, which uses the same server-side budget calculation; notification UI exposes the supported in-app list/read operations. No other missing user-facing endpoint was identified in the audited route groups.
+
 ---
 
 ## Implementation Status (Verified — 2026-11-30)

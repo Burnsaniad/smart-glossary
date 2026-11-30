@@ -265,11 +265,187 @@ test("customer can register a shop and reach the owner dashboard after role refr
   ).toBeVisible();
 });
 
+test("customer catalogue shows the approved shop's public details", async ({
+  page,
+}) => {
+  await installApiMocks(page, "CUSTOMER", {
+    "GET /shops/shop-1": { shop },
+    "GET /shops/shop-1/categories": {
+      categories: [
+        { id: "category-1", name: "Fruit" },
+        { id: "category-2", name: "Bakery" },
+      ],
+    },
+    "GET /shops/shop-1/products": { products: [product] },
+  });
+  await page.goto("/customer/shops/shop-1");
+
+  await expect(page.getByRole("heading", { name: "Fresh Market" })).toBeVisible();
+  await expect(page.getByText("12 Main Road")).toBeVisible();
+  await expect(page.getByText("৳2.50 / each")).toBeVisible();
+  await page.getByLabel("Filter by category").selectOption("category-2");
+  await expect(page.getByText("No available products in this category.")).toBeVisible();
+  await page.getByLabel("Filter by category").selectOption("");
+  await expect(page.getByText("Apples", { exact: true })).toBeVisible();
+});
+
+test("shop owner updates their profile through the owner-only shop context", async ({
+  page,
+}) => {
+  let updatedBody: Record<string, unknown> | undefined;
+  await installApiMocks(page, "SHOP_OWNER", {
+    "GET /shops/mine": { shops: [shop] },
+    "PATCH /shops/shop-1": async (route) => {
+      updatedBody = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        json: {
+          success: true,
+          data: {
+            shop: {
+              ...shop,
+              ...updatedBody,
+            },
+          },
+        },
+      });
+    },
+  });
+  await page.goto("/shop/profile");
+  await page.getByLabel("Shop name").fill("Fresh Green Market");
+  await page.getByLabel("Address").fill("19 New Market Road");
+  await page.getByLabel(/Phone/).fill("+880 1700-000001");
+  await page.getByRole("button", { name: "Save shop profile" }).click();
+
+  await expect(page.getByRole("status")).toHaveText("Shop profile updated.");
+  expect(updatedBody).toEqual({
+    name: "Fresh Green Market",
+    address: "19 New Market Road",
+    phone: "+880 1700-000001",
+  });
+});
+
+test("customer can view and update a selected monthly budget", async ({ page }) => {
+  const month = "2026-11";
+  let savedBudget: Record<string, unknown> | undefined;
+  await installApiMocks(page, "CUSTOMER", {
+    "GET /budgets/current": { month: "2026-12", budget: { amount: "3000.00" } },
+    [`GET /budgets/${month}`]: { month, budget: { amount: "4000.00" } },
+    "PUT /budgets": async (route) => {
+      savedBudget = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        json: {
+          success: true,
+          data: { budget: { amount: String(savedBudget.amount) } },
+        },
+      });
+    },
+  });
+  await page.goto("/customer/budget");
+  await expect(page.getByLabel("Budget month")).toHaveValue("2026-12");
+  await expect(page.getByLabel("Monthly amount (৳)")).toHaveValue("3000.00");
+  await page.getByLabel("Budget month").fill(month);
+  await expect(page.getByLabel("Monthly amount (৳)")).toHaveValue("4000.00");
+  await page.getByLabel("Monthly amount (৳)").fill("4250.50");
+  await page.getByRole("button", { name: "Save budget" }).click();
+
+  await expect(page.getByRole("status")).toHaveText(`Budget saved for ${month}.`);
+  expect(savedBudget).toEqual({ month, amount: "4250.50" });
+});
+
+test("shop owner or staff can replace the pickup QR for a ready shop order", async ({
+  page,
+}) => {
+  let replacementRequested = false;
+  await installApiMocks(page, "SHOP_STAFF", {
+    "GET /shops/mine": { shops: [shop] },
+    "GET /shops/shop-1/orders": {
+      orders: [{ ...order, status: "READY_FOR_PICKUP" }],
+    },
+    "POST /shops/shop-1/orders/order-1/qr/replace": async (route) => {
+      replacementRequested = true;
+      await route.fulfill({
+        json: {
+          success: true,
+          data: {
+            qrPickup: {
+              id: "qr-replacement",
+              issuedAt: "2026-12-01T00:00:00.000Z",
+              expiresAt: "2026-12-01T01:00:00.000Z",
+              replacedPrevious: true,
+            },
+            token: "opaque-token",
+            qrCodeDataUrl:
+              "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lE8AAAAASUVORK5CYII=",
+          },
+        },
+      });
+    },
+  });
+  await page.goto("/shop/orders");
+  await page.getByRole("button", { name: "Replace pickup QR" }).click();
+
+  await expect(page.getByRole("img", { name: "Replacement customer pickup QR code" })).toBeVisible();
+  await expect(page.getByText("Previous QR revoked. Give this replacement to the customer.")).toBeVisible();
+  expect(replacementRequested).toBe(true);
+});
+
+test("customer can rename and delete an owned grocery list", async ({ page }) => {
+  let isRemoved = false;
+  let listName = "Weekend groceries";
+  const list = {
+    id: "list-1",
+    get name() {
+      return listName;
+    },
+    shopId: "shop-1",
+    shop,
+    items: [],
+    estimatedTotal: "0.00",
+  };
+  await installApiMocks(page, "CUSTOMER", {
+    "GET /shops": { shops: [shop] },
+    "GET /grocery-lists": async (route) => {
+      await route.fulfill({
+        json: {
+          success: true,
+          data: { lists: isRemoved ? [] : [list] },
+        },
+      });
+    },
+    "PATCH /grocery-lists/list-1": async (route) => {
+      listName = String((route.request().postDataJSON() as { name: string }).name);
+      await route.fulfill({
+        json: {
+          success: true,
+          data: { list: { ...list, name: listName } },
+        },
+      });
+    },
+    "DELETE /grocery-lists/list-1": async (route) => {
+      isRemoved = true;
+      await route.fulfill({
+        json: { success: true, data: { removed: true } },
+      });
+    },
+  });
+  await page.goto("/customer/lists");
+  await page.getByRole("button", { name: "Rename" }).click();
+  await page.getByLabel("List name").last().fill("Weekly groceries");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByRole("heading", { name: "Weekly groceries" })).toBeVisible();
+
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete list" }).click();
+  await expect(page.getByText("No grocery lists yet.")).toBeVisible();
+});
+
 test("customer cart uses catalogue quantities, server pricing and explicit over-budget confirmation", async ({
   page,
 }) => {
   let placedBody: Record<string, unknown> | undefined;
   await installApiMocks(page, "CUSTOMER", {
+    "GET /shops/shop-1": { shop },
+    "GET /shops/shop-1/categories": { categories: [{ id: "category-1", name: "Fruit" }] },
     "GET /shops/shop-1/products": { products: [product] },
     "POST /orders/preflight": {
       total: "5.00",
@@ -303,7 +479,7 @@ test("customer cart uses catalogue quantities, server pricing and explicit over-
   ).toBeVisible();
   await page.getByRole("button", { name: "Confirm over-budget order" }).click();
   await expect(page.getByRole("status")).toContainText(
-    "Order placed for £5.00",
+    "Order placed for ৳5.00",
   );
   expect(placedBody).toMatchObject({
     shopId: "shop-1",

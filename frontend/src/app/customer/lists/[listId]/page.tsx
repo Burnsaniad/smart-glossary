@@ -75,7 +75,7 @@ function GroceryListContent() {
       )}
       {list.data?.list && (
         <>
-          <p className="mb-4 text-sm text-slate-600">Shop: {list.data.list.shop.name} · Current estimate £{list.data.list.estimatedTotal}</p>
+          <p className="mb-4 text-sm text-slate-600">Shop: {list.data.list.shop.name} · Current estimate ৳{list.data.list.estimatedTotal}</p>
           <Card className="mb-5">
             <h2 className="font-semibold">Add a catalogue product</h2>
             <form onSubmit={submit} className="mt-3 grid gap-3 md:grid-cols-[1fr_150px_auto]">
@@ -83,7 +83,7 @@ function GroceryListContent() {
                 Product
                 <select className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3" value={productId} onChange={(event) => setProductId(event.target.value)} required>
                   <option value="">Choose available product</option>
-                  {products.data?.products.map((product) => <option key={product.id} value={product.id}>{product.name} · £{product.price}</option>)}
+                  {products.data?.products.map((product) => <option key={product.id} value={product.id}>{product.name} · ৳{product.price}</option>)}
                 </select>
               </label>
               <label className="text-sm font-medium">Quantity<Input className="mt-1" type="number" min="1" max="100000" value={quantity} onChange={(event) => setQuantity(event.target.value)} required /></label>
@@ -95,7 +95,7 @@ function GroceryListContent() {
             {list.data.list.items.map((item) => (
               <Card key={item.id}>
                 <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div><h2 className="font-semibold">{item.product.name}</h2><p className="text-sm text-slate-600">£{item.product.price} each</p></div>
+                  <div><h2 className="font-semibold">{item.product.name}</h2><p className="text-sm text-slate-600">৳{item.product.price} each</p></div>
                   <label className="text-sm font-medium">
                     Quantity
                     <Input className="mt-1 w-28" type="number" min="1" max="100000" defaultValue={item.quantity} onBlur={(event) => {

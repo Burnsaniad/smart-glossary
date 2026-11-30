@@ -91,10 +91,10 @@ export function CustomerCheckout({
       {place.isError && <div className="mt-3"><ErrorState message={place.error.message} /></div>}
       {quote && (
         <div className="mt-4 rounded-lg bg-slate-100 p-4" aria-live="polite">
-          <p>Server-calculated estimate: <strong>£{quote.total}</strong></p>
+          <p>Server-calculated estimate: <strong>৳{quote.total}</strong></p>
           {quote.budget.budgetConfigured && (
             <p className="mt-1 text-sm text-slate-700">
-              Monthly budget remaining after this order: £{quote.budget.remainingAfterEstimate}
+              Monthly budget remaining after this order: ৳{quote.budget.remainingAfterEstimate}
             </p>
           )}
           {quote.budget.isOverBudget && (
@@ -106,7 +106,7 @@ export function CustomerCheckout({
       )}
       {place.data ? (
         <p className="mt-4 text-sm text-emerald-800" role="status">
-          Order placed for £{place.data.order.total}. <a className="font-semibold underline" href={`/customer/orders/${place.data.order.id}`}>View order</a>
+          Order placed for ৳{place.data.order.total}. <a className="font-semibold underline" href={`/customer/orders/${place.data.order.id}`}>View order</a>
         </p>
       ) : quote ? (
         <Button className="mt-4" disabled={isPending || disabled} onClick={() => place.mutate()}>

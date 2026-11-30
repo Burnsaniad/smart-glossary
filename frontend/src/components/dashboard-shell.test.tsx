@@ -41,7 +41,24 @@ describe("DashboardShell", () => {
 
     expect(screen.getByText("Customer orders")).toBeVisible();
     expect(screen.getByRole("link", { name: "Register Your Shop" })).toHaveAttribute("href", "/customer/register-shop");
+    expect(screen.queryByRole("link", { name: "Shop profile" })).not.toBeInTheDocument();
     expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("shows shop profile navigation only to owners", () => {
+    mocks.auth.mockReturnValue({ user: { role: "SHOP_OWNER" }, loading: false, error: null, retry: vi.fn() });
+    render(<DashboardShell role="SHOP_OWNER" title="Profile"><p>Owner profile</p></DashboardShell>);
+
+    expect(screen.getByRole("link", { name: "Shop profile" })).toHaveAttribute("href", "/shop/profile");
+    expect(screen.queryByRole("link", { name: "Register Your Shop" })).not.toBeInTheDocument();
+  });
+
+  it("does not expose shop profile navigation to shop staff", () => {
+    mocks.auth.mockReturnValue({ user: { role: "SHOP_STAFF" }, loading: false, error: null, retry: vi.fn() });
+    render(<DashboardShell role="SHOP_STAFF" title="Orders"><p>Staff orders</p></DashboardShell>);
+
+    expect(screen.getByText("Staff orders")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Shop profile" })).not.toBeInTheDocument();
   });
 
   it("keeps logout failures visible and allows another attempt", async () => {

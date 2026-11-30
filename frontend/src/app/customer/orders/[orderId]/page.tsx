@@ -108,11 +108,11 @@ function CustomerOrderContent() {
           <Card>
             <h2 className="font-semibold">Order status</h2>
             <p className="mt-2">{currentOrder.status.replaceAll("_", " ")}</p>
-            <p className="mt-2 text-sm text-slate-600">{currentOrder.items.length} items · Total £{currentOrder.total}</p>
+            <p className="mt-2 text-sm text-slate-600">{currentOrder.items.length} items · Total ৳{currentOrder.total}</p>
             <ul className="mt-3 divide-y divide-slate-200">
               {currentOrder.items.map((item) => (
                 <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
-                  <span>{item.productNameSnapshot} · £{item.unitPriceSnapshot} each</span>
+                  <span>{item.productNameSnapshot} · ৳{item.unitPriceSnapshot} each</span>
                   {canEdit ? (
                     <label className="text-sm">Quantity
                       <Input className="ml-2 inline-block w-24" type="number" min="0" max="100000" value={quantities[item.id] ?? item.quantity} onChange={(event) => setQuantities((values) => ({ ...values, [item.id]: Math.max(0, Number(event.target.value) || 0) }))} />
@@ -127,7 +127,7 @@ function CustomerOrderContent() {
                   Add available product
                   <select className="mt-1 min-h-11 rounded-lg border border-slate-300 bg-white px-3" value={newProductId} onChange={(event) => setNewProductId(event.target.value)}>
                     <option value="">Choose product</option>
-                    {products.data?.products.filter((product) => product.isAvailable && !existingProductIds.has(product.id)).map((product) => <option key={product.id} value={product.id}>{product.name} · £{product.price}</option>)}
+                    {products.data?.products.filter((product) => product.isAvailable && !existingProductIds.has(product.id)).map((product) => <option key={product.id} value={product.id}>{product.name} · ৳{product.price}</option>)}
                   </select>
                 </label>
                 <Button disabled={proposedItems.length === 0 || updateOrder.isPending || (newProductId !== "" && !products.data?.products.some((product) => product.id === newProductId && product.isAvailable))} onClick={() => updateOrder.mutate(proposedItems)}>

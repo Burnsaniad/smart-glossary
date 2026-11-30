@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShopContext } from "@/hooks/use-shop-context";
@@ -12,10 +13,17 @@ import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
 import type { CustomerOrder } from "@/lib/types";
 
+interface IssuedQr {
+  qrPickup: { id: string; issuedAt: string; expiresAt: string; replacedPrevious: boolean };
+  token: string;
+  qrCodeDataUrl: string;
+}
+
 export default function ShopOrdersPage() {
   const { shops, selectedShop, shopId, setShopId, isLoading: shopsLoading, isError: shopsError, error: shopsQueryError, retry } = useShopContext();
   const [unavailable, setUnavailable] = useState<Record<string, string[]>>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [replacementQr, setReplacementQr] = useState<{ orderId: string; qr: IssuedQr } | null>(null);
   const queryClient = useQueryClient();
   const orders = useQuery({
     queryKey: ["shopOrders", shopId],
@@ -40,15 +48,25 @@ export default function ShopOrdersPage() {
       await refreshOrders();
     },
   });
+  const replaceQr = useMutation({
+    mutationFn: (orderId: string) =>
+      apiRequest<IssuedQr>(`/shops/${shopId}/orders/${orderId}/qr/replace`, {
+        method: "POST",
+      }),
+    onSuccess: (qr, orderId) => setReplacementQr({ orderId, qr }),
+  });
   return (
     <DashboardShell role={["SHOP_OWNER", "SHOP_STAFF"]} title="Shop orders">
       <Card className="mb-5">
-        <ShopContextPicker shops={shops} shopId={shopId} onChange={setShopId} isLoading={shopsLoading} error={shopsError ? shopsQueryError?.message ?? "Could not load shop access." : undefined} onRetry={retry} />
+        <ShopContextPicker shops={shops} shopId={shopId} onChange={(nextShopId) => {
+          setReplacementQr(null);
+          setShopId(nextShopId);
+        }} isLoading={shopsLoading} error={shopsError ? shopsQueryError?.message ?? "Could not load shop access." : undefined} onRetry={retry} />
         {selectedShop && <p className="mt-2 text-sm text-slate-600">Orders for {selectedShop.name}</p>}
       </Card>
       {orders.isLoading && <LoadingState />}
       {orders.isError && <ErrorState message={orders.error.message} />}
-      {(transition.isError || createChange.isError) && <ErrorState message={transition.error?.message ?? createChange.error?.message ?? "Could not update order."} />}
+      {(transition.isError || createChange.isError || replaceQr.isError) && <ErrorState message={transition.error?.message ?? createChange.error?.message ?? replaceQr.error?.message ?? "Could not update order."} />}
       {orders.data?.orders.length === 0 && <p className="text-sm text-slate-600">No orders for this shop.</p>}
       <div className="grid gap-4">
         {orders.data?.orders.map((order) => {
@@ -56,7 +74,7 @@ export default function ShopOrdersPage() {
           return (
             <Card key={order.id}>
               <div className="flex flex-wrap justify-between gap-3"><p className="font-mono text-xs">{order.id}</p><strong>{order.status.replaceAll("_", " ")}</strong></div>
-              <p className="mt-2 text-sm text-slate-600">£{order.total}</p>
+              <p className="mt-2 text-sm text-slate-600">৳{order.total}</p>
               <ul className="mt-3 divide-y divide-slate-200">
                 {order.items.map((item) => (
                   <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-sm">
@@ -84,6 +102,35 @@ export default function ShopOrdersPage() {
                   Customer change response: {change.status.toLowerCase()}{change.responseNote ? ` — ${change.responseNote}` : ""}
                 </p>
               ))}
+              {order.status === "READY_FOR_PICKUP" && (
+                <div className="mt-4">
+                  <Button
+                    variant="secondary"
+                    disabled={replaceQr.isPending}
+                    onClick={() => replaceQr.mutate(order.id)}
+                  >
+                    {replaceQr.isPending ? "Replacing QR..." : "Replace pickup QR"}
+                  </Button>
+                  {replacementQr?.orderId === order.id && (
+                    <div className="mt-4 rounded-xl border border-emerald-100 bg-white p-4">
+                      <p className="text-sm font-medium text-emerald-900">
+                        Previous QR revoked. Give this replacement to the customer.
+                      </p>
+                      <Image
+                        className="mt-3 h-56 w-56"
+                        src={replacementQr.qr.qrCodeDataUrl}
+                        width={224}
+                        height={224}
+                        alt="Replacement customer pickup QR code"
+                        unoptimized
+                      />
+                      <p className="mt-2 text-sm text-slate-600">
+                        Valid until {new Date(replacementQr.qr.qrPickup.expiresAt).toLocaleString()}.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="mt-4 flex flex-wrap gap-2">
                 {order.status === "PENDING" && <><Button disabled={transition.isPending} onClick={() => transition.mutate({ orderId: order.id, action: "accept" })}>Accept</Button><Button variant="danger" disabled={transition.isPending} onClick={() => transition.mutate({ orderId: order.id, action: "reject" })}>Reject</Button></>}
                 {order.status === "ACCEPTED" && <Button disabled={transition.isPending} onClick={() => transition.mutate({ orderId: order.id, action: "prepare" })}>Start preparation</Button>}
