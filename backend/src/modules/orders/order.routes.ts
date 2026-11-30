@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuthentication, requireRoles } from '../auth/auth.middleware.js';
 import { UserRole } from '../../generated/prisma/index.js';
+import { qrPickupLimiter } from '../qr-pickup/qr-pickup.routes.js';
 import {
   accept,
   approveChange,
@@ -35,6 +36,7 @@ changeRequestRouter.use(requireAuthentication(), requireRoles(UserRole.CUSTOMER)
 changeRequestRouter.patch('/:changeId/approve', approveChange);
 changeRequestRouter.patch('/:changeId/decline', declineChange);
 
+shopOrderRouter.use('/:shopId/qr', qrPickupLimiter);
 shopOrderRouter.use(
   requireAuthentication(),
   requireRoles(UserRole.SHOP_OWNER, UserRole.SHOP_STAFF),

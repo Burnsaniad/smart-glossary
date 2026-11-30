@@ -111,6 +111,27 @@ describe('notifications', () => {
     );
   });
 
+  it('logs notification persistence failures without exposing error details', async () => {
+    const stderrWrite = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    mocks.userFindMany.mockRejectedValue(new Error('database connection includes private details'));
+
+    await expect(
+      emitNotificationEvent({
+        orderId: 'order-1',
+        type: NotificationType.ORDER_ACCEPTED,
+        title: 'Order accepted',
+        message: 'Your order was accepted.',
+        recipientUserIds: ['customer-1'],
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(stderrWrite).toHaveBeenCalledWith(
+      '[notifications] Persisting or dispatching an event failed; details omitted.\n',
+    );
+    expect(stderrWrite.mock.calls.flat().join(' ')).not.toContain('private details');
+    stderrWrite.mockRestore();
+  });
+
   it('keeps in-app delivery independent of email failure', async () => {
     const provider = {
       send: vi.fn().mockResolvedValue({
@@ -180,6 +201,33 @@ describe('notifications', () => {
           status: NotificationStatus.SENT,
           sentAt: expect.any(Date),
           failureReason: null,
+        }),
+      }),
+    );
+  });
+
+  it('records thrown provider errors after the approved retry count', async () => {
+    const provider = { send: vi.fn().mockRejectedValue(new Error('private provider response')) };
+    setEmailProviderForTests(provider);
+    mocks.notificationFindMany.mockResolvedValue([
+      {
+        id: 'email-1',
+        title: 'Order accepted',
+        message: 'Your order was accepted.',
+        user: { email: 'customer@example.com' },
+      },
+    ]);
+    mocks.notificationUpdate.mockResolvedValue({ id: 'email-1' });
+
+    await dispatchPendingEmailNotifications();
+
+    expect(provider.send).toHaveBeenCalledTimes(3);
+    expect(mocks.notificationUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'email-1' },
+        data: expect.objectContaining({
+          status: NotificationStatus.FAILED,
+          failureReason: 'Email provider request failed',
         }),
       }),
     );

@@ -44,7 +44,7 @@ A feature module may contain routes, controllers, services, schemas, and types. 
 - Frontend feature modules contain UI, hooks, API functions, schemas, and types.
 
 ## Authentication and Authorization
-Roles: `CUSTOMER`, `SHOP_OWNER`, `SHOP_STAFF`, `ADMIN`. Application-managed auth is the current direction. Customer registration/login is required; confirm whether Google sign-in is required before adding OAuth/OIDC. Hash passwords. Use secure cookie/session or token handling; no long-lived secrets in localStorage. Only admin-approved shops operate. Each staff member belongs to one shop; a shop can have many staff. Verify role, resource ownership, and shop membership on every protected request. OAuth 2.0 is an authorization framework; OpenID Connect supplies third-party sign-in identity.
+Roles: `CUSTOMER`, `SHOP_OWNER`, `SHOP_STAFF`, `ADMIN`. Application-managed authentication uses a signed, HttpOnly cookie carrying a short-lived JWT; cookies are Secure in production and SameSite Strict. Passwords are hashed. Google sign-in is not in the current MVP. Only admin-approved shops operate. Each staff member belongs to one shop; a shop can have many staff. Verify role, resource ownership, and shop membership on every protected request.
 
 ## Data and Persistence
 PostgreSQL + Prisma stores users, shops/staff, categories/products, lists/items, orders/items, payments, QR metadata, notifications; budgets/pantry depend on release scope.
@@ -54,7 +54,9 @@ PostgreSQL + Prisma stores users, shops/staff, categories/products, lists/items,
 - Use Prisma migrations for schema changes.
 - `ShopStaff.shopId` must not be unique; `ShopStaff.userId` must be unique.
 - Each order belongs to exactly one shop.
+- Each grocery list belongs to one shop; do not split mixed-shop lists into multiple orders.
 - QR replacement history may have multiple rows; only one active usable token.
+- An order owner or authorized owner/staff of the order's shop may replace a QR only while the order is `READY_FOR_PICKUP` and no QR has ever been consumed.
 - Payment confirmation is scoped to the order's shop.
 
 ## API Design
@@ -69,10 +71,10 @@ PostgreSQL + Prisma stores users, shops/staff, categories/products, lists/items,
 - Order placement: validate shop/product/availability/quantity, load prices, calculate total, create order and item snapshots transactionally.
 - QR: issue after acceptance; one-hour validity; replacement revokes prior token; validate expiry/use/revocation/order/staff shop; consume atomically.
 - Payment: QR is not payment; authorized staff confirms cash; record payment and complete order atomically/idempotently.
-- Notifications: persist business change first; send email/SMS outside DB transaction. Consider outbox/retries only when requirements justify.
+- Notifications: persist in-app/email notification rows before dispatch; Resend email calls use an adapter outside DB transactions. In-app covers approved events; email covers acceptance, rejection, ready-for-pickup, and payment-confirmed events; SMS is deferred. Transient email failures retry up to three times with exponential backoff and delivery failures are recorded.
 
 ## Invariants
 Backend is authoritative; one shop per order; approved shops only; owner-only price/availability changes; staff shop-scoped; state transitions enforced server-side; post-preparation changes require customer confirmation; QR one-hour/single-use/replacement; payment separate from QR; completion requires payment; concurrency-safe QR/payment; no AI predictions/recommendations; no external notification call inside DB transaction.
 
 ## Open Architecture Decisions
-Auth/session details and Google OIDC; QR library and scan-device support; email/SMS providers/retries; test/E2E tools; deployment and image storage; API error/pagination conventions; transactional outbox need.
+Deployment provider and production origins; image storage; unanswered change-request timeout and no-show expiry policies; whether a durable notification outbox is needed for production-scale dispatch. These remain unapproved or unresolved and must not be inferred.

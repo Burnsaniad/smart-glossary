@@ -60,4 +60,28 @@ describe('CORS headers', () => {
     // Helmet + CORS should allow the configured origin
     expect([200, 204]).toContain(res.status);
   });
+
+  it('does not grant CORS access to an unconfigured origin', async () => {
+    const res = await request
+      .options('/health')
+      .set('Origin', 'https://untrusted.example')
+      .set('Access-Control-Request-Method', 'GET');
+
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});
+
+describe('Sensitive QR route rate limiting', () => {
+  it('limits unauthenticated QR verification requests before authentication work', async () => {
+    const limit = Number(process.env.SENSITIVE_RATE_LIMIT_MAX ?? 20);
+    for (let attempt = 0; attempt < limit; attempt += 1) {
+      const res = await request.post('/api/v1/shops/shop-1/qr/verify').send({ orderId: 'order-1' });
+      expect(res.status).toBe(401);
+    }
+
+    const limited = await request
+      .post('/api/v1/shops/shop-1/qr/verify')
+      .send({ orderId: 'order-1' });
+    expect(limited.status).toBe(429);
+  });
 });

@@ -1,9 +1,19 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { env } from '../../config/env.js';
 import { requireAuthentication, requireRoles } from '../auth/auth.middleware.js';
 import { UserRole } from '../../generated/prisma/index.js';
 import { customerQrPickup, customerReplace, replace, verify } from './qr-pickup.controller.js';
 
+export const qrPickupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: env.SENSITIVE_RATE_LIMIT_MAX,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+});
+
 export const qrPickupRouter = Router();
+qrPickupRouter.use('/orders', qrPickupLimiter);
 
 qrPickupRouter.get(
   '/orders/:orderId/qr',

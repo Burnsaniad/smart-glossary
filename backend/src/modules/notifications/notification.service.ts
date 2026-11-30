@@ -13,6 +13,10 @@ import type { EmailProvider, NotificationEvent } from './notification.types.js';
 const MAX_EMAIL_ATTEMPTS = 3;
 let emailProviderOverride: EmailProvider | undefined;
 
+function logNotificationFailure(action: string): void {
+  process.stderr.write(`[notifications] ${action} failed; details omitted.\n`);
+}
+
 export function setEmailProviderForTests(provider: EmailProvider | undefined) {
   emailProviderOverride = provider;
 }
@@ -102,7 +106,7 @@ export async function emitNotificationEvent(event: NotificationEvent): Promise<v
 
     await dispatchPendingEmailNotifications();
   } catch {
-    return;
+    logNotificationFailure('Persisting or dispatching an event');
   }
 }
 
@@ -119,6 +123,7 @@ export async function dispatchPendingEmailNotifications(): Promise<void> {
       include: { user: { select: { email: true } } },
     });
   } catch {
+    logNotificationFailure('Loading pending email notifications');
     return;
   }
 
@@ -128,11 +133,20 @@ export async function dispatchPendingEmailNotifications(): Promise<void> {
     let lastReason: string | undefined;
 
     for (let attempt = 1; attempt <= MAX_EMAIL_ATTEMPTS; attempt += 1) {
-      const result = await provider.send({
-        to: notification.user.email,
-        subject: notification.title,
-        text: notification.message,
-      });
+      let result: Awaited<ReturnType<EmailProvider['send']>>;
+      try {
+        result = await provider.send({
+          to: notification.user.email,
+          subject: notification.title,
+          text: notification.message,
+        });
+      } catch {
+        result = {
+          success: false,
+          transient: true,
+          reason: 'Email provider request failed',
+        };
+      }
       if (result.success) {
         delivered = true;
         break;
@@ -162,7 +176,7 @@ export async function dispatchPendingEmailNotifications(): Promise<void> {
             },
       });
     } catch {
-      continue;
+      logNotificationFailure('Updating email delivery status');
     }
   }
 }

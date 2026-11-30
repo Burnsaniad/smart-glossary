@@ -4,8 +4,8 @@ This repository contains the Smart Grocery Planner & QR Pickup System.
 
 ## Required context
 Before planning or changing code, read:
-- `project.md`
-- `architecture.md`
+- `project-overview.md`
+- `architecture-context.md`
 - `code-standards.md`
 - `ui-context.md`
 - `progress-tracker.md`

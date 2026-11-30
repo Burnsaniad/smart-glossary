@@ -3,10 +3,10 @@
 Update after every meaningful planning, design, or implementation change. Mark implementation complete only after inspecting the repository and verifying it.
 
 ## Current Phase
-**Phase 10 — Frontend Implementation and approved remediation — COMPLETE; awaiting owner review.**
+**Phase 11 — Integration, Security, and Release Review — IN PROGRESS; database-backed verification is blocked.**
 
 ## Current Goal
-Await owner review and approval of the Phase 10 remediation. Phase 11 and subsequent phases remain unstarted.
+Complete safe Phase 11 checks without contacting or modifying the configured hosted database. Resume DB-backed integration only when an isolated local PostgreSQL test database is available. Do not deploy or publish.
 
 ---
 
@@ -348,6 +348,51 @@ Await owner review and approval of the Phase 10 remediation. Phase 11 and subseq
 | `backend: npx prisma validate` | ✅ Schema valid |
 | `backend: npx prisma migrate status` | ✅ 5 migrations; database up to date |
 
+### Phase 11: Integration, Security, and Release Review (2026-11-30)
+- [x] Reconciled directly relevant prose in `project-overview.md` and `architecture-context.md` with approved list scope, budget preflight, QR replacement, and notification decisions.
+- [x] Corrected `AGENTS.md` references to the actual canonical context filenames.
+- [x] Added per-IP rate limiting before authentication on QR pickup read/replace/verify routes (20 requests per 15 minutes by default).
+- [x] Notification persistence/dispatch failures now emit sanitized server-side messages; thrown email provider errors retry up to three times and are recorded as failed.
+- [x] Patched the vulnerable transitive `body-parser` dependency from 2.3.0 to 2.4.0 in `backend/package-lock.json`; no direct dependency manifest change.
+- [x] Production startup now fails fast unless `DATABASE_URL` and explicit `CORS_ORIGINS` are configured; documented these requirements in `backend/.env.example`.
+- [ ] Database-backed integration and concurrency verification: **BLOCKED**. No local PostgreSQL server/binaries are installed, Docker daemon access is denied, and non-interactive privileged installation is unavailable. Per approval, no write-based DB tests were run and the hosted database was not written, seeded, reset, or migrated.
+- [ ] Live frontend-to-backend authentication/business workflows: **NOT VERIFIED**. Playwright uses API route interception and is not a live backend integration suite.
+- [ ] Diagram artwork reconciliation: **DEFERRED**. Supplied diagrams are PNG-only with no editable source; directly relevant approved prose decisions are recorded above rather than modifying raster images without source files.
+
+### Phase 11 Verified Checks
+| Command / check | Result |
+|---|---|
+| `backend: DATABASE_URL=<isolated loopback placeholder> RESEND_API_KEY='' npm test` | ✅ 85/85 tests passed; the placeholder targets `127.0.0.1:65432` and does not resolve to the hosted database |
+| `backend: npm run type-check` | ✅ No errors |
+| `backend: npm run lint` | ✅ No errors |
+| `backend: npm run format:check` | ✅ All source files formatted |
+| `backend: npm run build` | ✅ Compiled successfully |
+| `backend: production env validation with missing DB/CORS` | ✅ Startup exits with explicit `DATABASE_URL` and `CORS_ORIGINS` errors |
+| `backend: production env validation with explicit test DB URL/CORS` | ✅ Configuration accepted; no DB connection attempted |
+| `backend: npx prisma validate` | ✅ Schema valid; no DB connection or migration performed |
+| `backend: npm audit --omit=dev` | ⚠️ 3 high findings remain for Prisma 7.10.1 → `@prisma/config` → vulnerable `effect` (ReDoS advisory); npm only proposes a Prisma 6.12.0 major downgrade, which was not applied |
+| `backend: npm audit` — body-parser advisory | ✅ Fixed by compatible update to `body-parser@2.4.0` |
+| `frontend: npm test` | ✅ 11/11 tests passed |
+| `frontend: npm run type-check` | ✅ No errors |
+| `frontend: npm run lint` | ✅ No errors |
+| `frontend: npm run build` | ✅ Production build; 19 routes generated |
+| `frontend: npm run test:e2e` | ✅ 24/24 desktop/mobile tests passed; API responses are intercepted/mocked |
+| `frontend: npm audit` | ✅ 0 vulnerabilities reported |
+| `backend: npx prisma migrate status` | ✅ Read-only check reported 5 migrations up to date; no hosted DB writes performed |
+
+### Phase 11 Release-Readiness Checklist
+- [x] Backend/frontend tests, type checks, lint, and builds pass.
+- [x] QR sensitive routes have request rate limiting; CORS allow/deny and notification failure-handling tests pass.
+- [x] Production configuration rejects missing database and explicit CORS origin settings; placeholder configuration validated without connecting to a database.
+- [x] Hosted database protected; no schema writes or migrations were executed.
+- [x] Real Resend delivery disabled; tests use mocked providers and no real email was sent.
+- [ ] Isolated local PostgreSQL available and DB-backed workflows/concurrency verified.
+- [ ] Resolve or formally accept the remaining high-severity Prisma/Effect dependency audit finding before release.
+- [ ] Verify production frontend/API origins, CORS, HTTPS cookie behavior, and auth flows in the actual deployment environment.
+- [ ] Reconcile diagram images from editable source and perform physical-device camera/accessibility verification.
+- [ ] Decide whether no-show expiry and unanswered change-request timeout are release blockers; do not invent policies.
+- [ ] Deployment/publishing remains unauthorized and unperformed.
+
 ---
 
 ## Implementation Status (Verified — 2026-11-30)
@@ -410,7 +455,7 @@ Await owner review and approval of the Phase 10 remediation. Phase 11 and subseq
 - npm as package manager; Node.js v26.12.0.
 
 ## Notes
-- `project-overview.md` and `architecture-context.md` are the actual context files; AGENTS.md references shorter names (`project.md`, `architecture.md`). Rename in a cleanup commit if desired.
+- The supplied diagrams are raster PNGs without editable sources; the approved prose specifications are authoritative until their source artwork can be safely updated.
 - `backend/dist/` is generated by build — not committed (covered by `.gitignore`).
 - The `esbuild` install-scripts warning is a Vitest transitive dependency; it's safe to ignore unless strict supply-chain auditing is required.
-- 1 high severity vulnerability reported by npm audit — run `npm audit fix` to review before production use.
+- Backend dependency audit still reports 3 high findings on Prisma's Effect dependency; no breaking downgrade was applied. Frontend dependency audit reports zero findings.

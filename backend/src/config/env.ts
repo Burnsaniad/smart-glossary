@@ -5,7 +5,7 @@
  * with a readable error if a required variable is missing or malformed,
  * rather than crashing with an obscure runtime error later.
  *
- * DATABASE_URL is optional during development so the server can still
+ * DATABASE_URL is optional outside production so the server can still
  * start and serve non-DB routes (e.g. health check) without a live DB.
  */
 
@@ -14,33 +14,54 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
 
-  /* DB is optional so the server can run without a database in dev/test */
-  DATABASE_URL: z.url().optional().or(z.literal('')),
+    /* DB is optional in development/test, but is required in production below. */
+    DATABASE_URL: z.url().optional().or(z.literal('')),
 
-  /* Auth */
-  JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
-  JWT_EXPIRES_IN: z.string().default('15m'),
+    /* Auth */
+    JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
+    JWT_EXPIRES_IN: z.string().default('15m'),
 
-  /* CORS */
-  CORS_ORIGINS: z.string().default('http://localhost:3000'),
+    /* CORS */
+    CORS_ORIGINS: z.string().default('http://localhost:3000'),
 
-  /* Cookies */
-  COOKIE_SECRET: z.string().min(16, 'COOKIE_SECRET must be at least 16 characters'),
+    /* Cookies */
+    COOKIE_SECRET: z.string().min(16, 'COOKIE_SECRET must be at least 16 characters'),
 
-  /* Rate limiting */
-  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(20),
+    /* Rate limiting */
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(20),
+    SENSITIVE_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(20),
 
-  /* Logging */
-  MORGAN_FORMAT: z.enum(['combined', 'dev', 'tiny', 'short', 'common']).default('dev'),
+    /* Logging */
+    MORGAN_FORMAT: z.enum(['combined', 'dev', 'tiny', 'short', 'common']).default('dev'),
 
-  /* Email */
-  RESEND_API_KEY: z.string().optional(),
-  RESEND_FROM_EMAIL: z.string().default('Smart Grocery Planner <onboarding@resend.dev>'),
-});
+    /* Email */
+    RESEND_API_KEY: z.string().optional(),
+    RESEND_FROM_EMAIL: z.string().default('Smart Grocery Planner <onboarding@resend.dev>'),
+  })
+  .superRefine((config, context) => {
+    if (config.NODE_ENV !== 'production') return;
+
+    if (!config.DATABASE_URL) {
+      context.addIssue({
+        code: 'custom',
+        path: ['DATABASE_URL'],
+        message: 'DATABASE_URL is required in production',
+      });
+    }
+
+    if (!process.env.CORS_ORIGINS?.split(',').some((origin) => origin.trim())) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CORS_ORIGINS'],
+        message: 'Set CORS_ORIGINS to the deployed frontend origin(s) in production',
+      });
+    }
+  });
 
 function parseEnv() {
   const result = envSchema.safeParse(process.env);

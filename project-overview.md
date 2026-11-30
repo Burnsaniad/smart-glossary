@@ -41,8 +41,8 @@ This is a **multi-shop application**, not a workspace-based SaaS tenancy product
 ### Integrations
 - QR-code generation and scanning support
 - In-app notifications
-- Email provider (provider not yet selected)
-- SMS gateway (provider not yet selected)
+- Resend email delivery behind a provider adapter
+- SMS is deferred
 
 Do not introduce additional frameworks, infrastructure, or third-party services without checking the existing architecture/context files and recording the decision.
 
@@ -74,16 +74,16 @@ The client questionnaire identifies these as mandatory:
 6. QR-code pickup.
 7. Payment confirmation.
 
-### Additional requested features
-These were requested but are not part of the mandatory core order-processing flow. Confirm priority before including them in the MVP:
-- Monthly grocery budget and budget checking.
+### Additional approved MVP features
+- Monthly grocery budget and server-priced budget checking are included in the MVP.
+- In-app notifications and selected order-event email notifications are included in the MVP.
+- Checkout uses a backend-priced preflight; order placement recalculates authoritative prices and requires explicit confirmation when over budget.
+
+### Deferred features
 - Pantry inventory.
 - Product expiration alerts.
 - Shopping history.
 - Spending reports and historical analytics.
-- Notifications.
-
-Budget and pantry capabilities should be treated as post-MVP unless the project owner explicitly reprioritizes them.
 
 ## 6. Core User Workflows
 
@@ -94,11 +94,12 @@ Budget and pantry capabilities should be treated as post-MVP unless the project 
 4. Product prices and availability shown to the customer come from the backend catalog.
 
 ### 6.2 Grocery lists
-- A customer can create and manage multiple grocery lists.
+- A customer can create and manage multiple grocery lists; each list is scoped to exactly one shop.
 - A list contains catalog product references and quantities.
 - Customers can choose to place an order using items from a grocery list.
 - When placing an order from a list, ask whether the customer wants to keep or clear that list.
-- The order itself belongs to one shop. A grocery list may contain products associated with different shops unless the product owner confirms a shop-specific list rule. Do not silently split a list into multiple orders or assume it is shop-specific.
+- A list checkout creates an order for that list's shop only. Mixed-shop lists and automatic splitting are not supported.
+- Preserve the customer's explicit keep-or-clear choice when placing an order from a list.
 
 ### 6.3 Order placement
 1. Customer selects one shop.
@@ -130,6 +131,8 @@ Budget and pantry capabilities should be treated as post-MVP unless the project 
 - Initial QR validity is one hour.
 - QR is single-use.
 - Replacement QR generation is supported. Reissuing a QR must revoke the previous token and create a new one-hour token.
+- The customer may replace a QR for their own eligible `READY_FOR_PICKUP` order. Authorized owner/staff of that order's shop may also request replacement.
+- Replacement is not permitted after any QR for the order has been consumed. Only one usable QR may exist for an order.
 - Shop staff scans the QR to verify pickup.
 - If scanning fails, staff can use the manual order-ID fallback.
 - Backend verifies token validity, expiry, unused/revoked state, order state, and that the staff member belongs to the order's shop.
@@ -137,7 +140,7 @@ Budget and pantry capabilities should be treated as post-MVP unless the project 
 - An expired, invalid, revoked, consumed, or wrong-shop QR must be rejected.
 
 #### QR payload security decision
-The original client workflow describes order information being available through the QR. The recommended implementation is to encode only an opaque, unpredictable token in the QR, not customer personal information or a complete order payload. The backend uses the token to retrieve and validate the order. Treat this as a security recommendation that needs explicit product-owner approval if the client requires a different payload.
+The QR contains only an opaque, unpredictable token, not customer personal information or order details. The backend uses the token to retrieve and validate the order.
 
 ### 6.7 Payment and completion
 - MVP payment method is cash at pickup.
@@ -177,18 +180,11 @@ The diagrams include an order-change request concept. Use it to guide the custom
 
 ## 8. Notifications
 
-The selected notification channels are:
-- In-app
-- Email
-- SMS
+The selected notification channels are in-app and email; SMS is deferred.
 
-Important events include:
-- New order received by the shop.
-- Order accepted or rejected.
-- Order ready for pickup.
-- Payment confirmed / order completed.
+In-app notifications are used for approved events. Email is used for order acceptance, rejection, ready-for-pickup, and payment-confirmed events. Resend is accessed through a provider adapter.
 
-The exact provider, delivery strategy, retry policy, and channel-by-event matrix have not yet been finalized. Keep provider-specific code behind a notification integration boundary. Do not hold a database transaction open while making external email/SMS network calls. Persist the business change first, then dispatch notifications through an appropriate reliable mechanism.
+Persist notifications before external dispatch. Email failure must not undo a successful business transaction; keep in-app notifications available, record delivery failures, and retry transient failures up to three times with exponential backoff. Do not send real provider traffic during development/tests or hold a database transaction open while calling the provider.
 
 ## 9. Architecture
 
@@ -345,16 +341,10 @@ Do not add features merely because they are common in grocery or SaaS applicatio
 
 Record answers in `progress-tracker.md` or the appropriate context file before implementing affected behavior:
 
-1. Should grocery lists be global customer lists or scoped to a particular shop? What should happen when a list contains products from multiple shops?
-2. Does the QR encode only an opaque token (recommended) or does the client explicitly require readable order/customer details in the QR?
-3. What exact event starts the one-hour QR validity period? The current working assumption is QR issuance after acceptance.
-4. What is the separate no-show/order-expiry duration and when does its timer begin? This is distinct from the QR's one-hour expiry.
-5. Which email and SMS providers will be used, and which events use which channels?
-6. What retry/failure behavior is required for email/SMS delivery?
-7. Is Google sign-in required, or are email/phone and password sufficient for the first release?
-8. What are the pantry expiration warning window and exact pantry MVP requirements, if pantry is reprioritized?
-9. What are the final visual design specifications and hosting/deployment provider?
-10. What is the exact behavior when a customer does not respond to a post-preparation order-change request?
+1. What is the separate no-show/order-expiry duration and when does its timer begin? This is distinct from the one-hour QR expiry; no policy is implemented.
+2. What is the automatic outcome, if any, when a customer does not respond to a post-preparation order-change request? No timeout policy is implemented.
+3. What are the pantry expiration warning window and exact pantry requirements if pantry is reprioritized?
+4. What are the final visual design specifications and hosting/deployment provider?
 
 Do not block unrelated work because an unrelated question is open. Do not implement behavior affected by an unresolved question until it is resolved or explicitly assigned a documented working assumption.
 
@@ -368,6 +358,8 @@ The project owner supplied these diagrams as the current design references:
 - `class-diagram-light.png` — class diagram showing classes, attributes, methods, and enumerations.
 
 When these image files are available in the repository, keep them under a documented location such as `docs/diagrams/`. Do not assume the AI agent can access images that have not been added to its working repository/context. If a diagram conflicts with a confirmed business rule, flag the conflict and ask for a decision rather than silently changing either.
+
+The supplied diagrams are raster references and may lag approved decisions recorded in this document. The approved prose rules above are authoritative; keep diagram changes limited to an available editable source rather than editing raster artwork without source files.
 
 ## 16. Success Criteria
 
