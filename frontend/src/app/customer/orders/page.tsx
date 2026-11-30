@@ -17,7 +17,7 @@ export default function CustomerOrdersPage() {
       {orders.data?.orders.map((order) => <Card key={order.id}>
         <div className="flex flex-wrap justify-between gap-3"><div><p className="text-xs text-slate-500">{order.id}</p><h2 className="font-semibold">{order.shop?.name ?? "Shop order"}</h2></div><strong>{order.status.replaceAll("_", " ")}</strong></div>
         <p className="mt-3 text-sm text-slate-600">{order.items.length} items · Total £{order.total}</p>
-        {(order.status === "ACCEPTED" || order.status === "PREPARING" || order.status === "READY_FOR_PICKUP") && <a href={`/customer/orders/${order.id}`} className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold underline">View pickup details</a>}
+        <a href={`/customer/orders/${order.id}`} className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold underline">View order details and actions</a>
       </Card>)}
     </div>
   </DashboardShell>;

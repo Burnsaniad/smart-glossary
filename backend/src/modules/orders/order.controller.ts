@@ -4,6 +4,7 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import {
   changeResponseSchema,
   changeRequestSchema,
+  orderPreflightSchema,
   placeOrderSchema,
   updateOrderItemsSchema,
 } from './order.schemas.js';
@@ -21,6 +22,7 @@ import {
   rejectOrder,
   startPreparation,
   markReady,
+  preflightOrder,
   updateOrderItems,
 } from './order.service.js';
 
@@ -38,6 +40,15 @@ export async function place(req: Request, res: Response, next: NextFunction): Pr
   try {
     const order = await placeOrder(authUser(res).id, placeOrderSchema.parse(req.body));
     res.status(201).json(successResponse({ order }));
+  } catch (error: unknown) {
+    next(error);
+  }
+}
+
+export async function preflight(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const result = await preflightOrder(authUser(res).id, orderPreflightSchema.parse(req.body));
+    res.status(200).json(successResponse(result));
   } catch (error: unknown) {
     next(error);
   }

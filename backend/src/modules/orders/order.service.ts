@@ -6,6 +6,7 @@ import {
   ShopStatus,
   UserRole,
 } from '../../generated/prisma/index.js';
+import type { Prisma } from '../../generated/prisma/index.js';
 import { getPrisma } from '../../lib/db.js';
 import {
   ConflictError,
@@ -17,11 +18,13 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import type {
   ChangeResponseInput,
   CreateChangeRequestInput,
+  OrderPreflightInput,
   PlaceOrderInput,
   UpdateOrderItemsInput,
 } from './order.schemas.js';
 import { issueQrPickup } from '../qr-pickup/qr-pickup.service.js';
 import { emitNotificationEvent } from '../notifications/notification.service.js';
+import { checkMonthlyBudgetWithClient, currentMonth } from '../budgets/budget.service.js';
 
 const orderInclude = {
   customer: { select: { id: true, email: true, name: true } },
@@ -85,65 +88,88 @@ function mergeQuantities(items: { productId: string; quantity: number }[]) {
   return [...merged].map(([productId, quantity]) => ({ productId, quantity }));
 }
 
+async function resolveOrderContents(
+  tx: Prisma.TransactionClient,
+  customerId: string,
+  input: OrderPreflightInput,
+) {
+  const shop = await tx.shop.findFirst({
+    where: { id: input.shopId, status: ShopStatus.APPROVED },
+  });
+  if (!shop) throw new NotFoundError('Approved shop not found');
+
+  let requestedItems = input.items ? [...input.items] : [];
+  if (input.sourceGroceryListId) {
+    const sourceList = await tx.groceryList.findFirst({
+      where: { id: input.sourceGroceryListId, customerId, shopId: input.shopId },
+      include: { items: { select: { productId: true, quantity: true } } },
+    });
+    if (!sourceList) throw new NotFoundError('Shop-specific grocery list not found');
+    if (sourceList.items.length === 0) {
+      throw new UnprocessableEntityError('Grocery list has no items');
+    }
+    requestedItems = mergeQuantities([...requestedItems, ...sourceList.items]);
+  } else {
+    requestedItems = mergeQuantities(requestedItems);
+  }
+  if (requestedItems.length === 0) {
+    throw new UnprocessableEntityError('At least one order item is required');
+  }
+
+  const products = await tx.product.findMany({
+    where: {
+      id: { in: requestedItems.map((item) => item.productId) },
+      shopId: input.shopId,
+      isAvailable: true,
+    },
+  });
+  if (products.length !== requestedItems.length) {
+    throw new UnprocessableEntityError('Every product must belong to the shop and be available');
+  }
+
+  const productsById = new Map(products.map((product) => [product.id, product]));
+  let totalCents = 0;
+  const orderItems = requestedItems.map((item) => {
+    const product = productsById.get(item.productId);
+    if (!product) throw new UnprocessableEntityError('Product not found');
+    const unitPriceCents = decimalToCents(product.price.toString());
+    const lineTotalCents = unitPriceCents * item.quantity;
+    totalCents += lineTotalCents;
+    return {
+      productId: product.id,
+      productNameSnapshot: product.name,
+      unitPriceSnapshot: centsToDecimal(unitPriceCents),
+      quantity: item.quantity,
+      lineTotal: centsToDecimal(lineTotalCents),
+    };
+  });
+  return { orderItems, total: centsToDecimal(totalCents) };
+}
+
+export async function preflightOrder(customerId: string, input: OrderPreflightInput) {
+  const prisma = getPrisma();
+  return prisma.$transaction(async (tx) => {
+    const { total } = await resolveOrderContents(tx, customerId, input);
+    const budget = await checkMonthlyBudgetWithClient(tx, customerId, {
+      month: currentMonth(),
+      estimatedTotal: total,
+    });
+    return { total, budget };
+  });
+}
+
 export async function placeOrder(customerId: string, input: PlaceOrderInput) {
   const prisma = getPrisma();
-
   return prisma.$transaction(async (tx) => {
-    const shop = await tx.shop.findFirst({
-      where: { id: input.shopId, status: ShopStatus.APPROVED },
+    const { orderItems, total } = await resolveOrderContents(tx, customerId, input);
+    const budget = await checkMonthlyBudgetWithClient(tx, customerId, {
+      month: currentMonth(),
+      estimatedTotal: total,
     });
-    if (!shop) throw new NotFoundError('Approved shop not found');
-
-    let requestedItems = input.items ? [...input.items] : [];
-
-    if (input.sourceGroceryListId) {
-      const sourceList = await tx.groceryList.findFirst({
-        where: { id: input.sourceGroceryListId, customerId, shopId: input.shopId },
-        include: { items: { select: { productId: true, quantity: true } } },
-      });
-      if (!sourceList) {
-        throw new NotFoundError('Shop-specific grocery list not found');
-      }
-      if (sourceList.items.length === 0) {
-        throw new UnprocessableEntityError('Grocery list has no items');
-      }
-      requestedItems = mergeQuantities([...requestedItems, ...sourceList.items]);
-    } else {
-      requestedItems = mergeQuantities(requestedItems);
+    if (budget.requiresConfirmation && input.confirmOverBudget !== true) {
+      throw new ConflictError('Order exceeds the monthly budget and requires confirmation');
     }
 
-    if (requestedItems.length === 0) {
-      throw new UnprocessableEntityError('At least one order item is required');
-    }
-
-    const products = await tx.product.findMany({
-      where: {
-        id: { in: requestedItems.map((item) => item.productId) },
-        shopId: input.shopId,
-        isAvailable: true,
-      },
-    });
-    if (products.length !== requestedItems.length) {
-      throw new UnprocessableEntityError('Every product must belong to the shop and be available');
-    }
-
-    const productsById = new Map(products.map((product) => [product.id, product]));
-    let totalCents = 0;
-    const orderItems = requestedItems.map((item) => {
-      const product = productsById.get(item.productId);
-      if (!product) throw new UnprocessableEntityError('Product not found');
-      const unitPriceCents = decimalToCents(product.price.toString());
-      totalCents += unitPriceCents * item.quantity;
-      return {
-        productId: product.id,
-        productNameSnapshot: product.name,
-        unitPriceSnapshot: centsToDecimal(unitPriceCents),
-        quantity: item.quantity,
-        lineTotal: centsToDecimal(unitPriceCents * item.quantity),
-      };
-    });
-
-    const total = centsToDecimal(totalCents);
     const order = await tx.customerOrder.create({
       data: {
         customerId,

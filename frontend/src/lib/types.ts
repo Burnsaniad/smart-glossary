@@ -37,6 +37,22 @@ export interface OrderItem {
   lineTotal: string;
 }
 
+export interface OrderChangeRequest {
+  id: string;
+  status: string;
+  reason?: string | null;
+  responseNote?: string | null;
+  createdAt: string;
+  respondedAt?: string | null;
+  items: {
+    id: string;
+    action: string;
+    currentQuantity: number;
+    proposedQuantity: number;
+    orderItemId?: string | null;
+  }[];
+}
+
 export interface CustomerOrder {
   id: string;
   customerId: string;
@@ -57,7 +73,7 @@ export interface CustomerOrder {
     issuedAt: string;
     expiresAt: string;
   };
-  changeRequests?: unknown[];
+  changeRequests?: OrderChangeRequest[];
 }
 
 export interface Notification {

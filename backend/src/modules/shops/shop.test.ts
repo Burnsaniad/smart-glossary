@@ -4,6 +4,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors.j
 import {
   approveShop,
   assignStaff,
+  listMyShops,
   registerShop,
   rejectShop,
   removeStaff,
@@ -114,6 +115,19 @@ describe('shop management', () => {
   it('rejects duplicate approval', async () => {
     mocks.shopFindUnique.mockResolvedValue({ id: 'shop-1', status: ShopStatus.APPROVED });
     await expect(approveShop('admin-1', 'shop-1')).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it('lists owner shops and only the assigned staff shop', async () => {
+    const ownerShop = { id: 'shop-1', ownerId: 'owner-1', status: ShopStatus.APPROVED };
+    mocks.shopFindMany.mockResolvedValue([ownerShop]);
+    await expect(listMyShops('owner-1', UserRole.SHOP_OWNER)).resolves.toEqual([ownerShop]);
+
+    mocks.staffFindUnique.mockResolvedValue({
+      shop: { id: 'shop-2', ownerId: 'owner-2', status: ShopStatus.APPROVED },
+    });
+    await expect(listMyShops('staff-1', UserRole.SHOP_STAFF)).resolves.toEqual([
+      { id: 'shop-2', ownerId: 'owner-2', status: ShopStatus.APPROVED },
+    ]);
   });
 
   it('assigns an active customer as staff and sets the staff role', async () => {

@@ -1,4 +1,43 @@
-import { test, expect } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+type MockResponse = Record<string, unknown> | ((route: Route) => Promise<void>);
+
+const shop = { id: "shop-1", name: "Fresh Market", address: "12 Main Road", status: "APPROVED", ownerId: "owner-1" };
+const product = { id: "product-1", name: "Apples", description: "Fresh apples", price: "2.50", unit: "each", isAvailable: true, categoryId: "category-1", shopId: "shop-1", category: { id: "category-1", name: "Fruit" } };
+const order = {
+  id: "order-1",
+  customerId: "customer-1",
+  shopId: "shop-1",
+  status: "PENDING",
+  subtotal: "5.00",
+  total: "5.00",
+  items: [{ id: "item-1", productId: "product-1", productNameSnapshot: "Apples", unitPriceSnapshot: "2.50", quantity: 2, lineTotal: "5.00" }],
+  shop: { id: shop.id, name: shop.name },
+  changeRequests: [],
+};
+
+async function installApiMocks(
+  page: Page,
+  role: "CUSTOMER" | "SHOP_OWNER" | "SHOP_STAFF" | "ADMIN",
+  handlers: Record<string, MockResponse>,
+) {
+  await page.route("**/api/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace("/api/v1", "");
+    const key = `${route.request().method()} ${path}`;
+    if (path === "/auth/me" && route.request().method() === "GET") {
+      await route.fulfill({ json: { success: true, data: { user: { id: `${role.toLowerCase()}-1`, name: "Test User", email: "test@example.com", role, status: "ACTIVE" } } } });
+      return;
+    }
+    if (handlers[key]) {
+      const handler = handlers[key];
+      if (typeof handler === "function") await handler(route);
+      else await route.fulfill({ json: { success: true, data: handler } });
+      return;
+    }
+    await route.fulfill({ status: 404, json: { success: false, error: { code: "NOT_FOUND", message: `No test API handler for ${key}` } } });
+  });
+}
 
 test("landing page exposes authentication entry points", async ({ page }) => {
   await page.goto("/");
@@ -13,4 +52,209 @@ test("login page renders accessible credentials form", async ({ page }) => {
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByLabel("Password")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+});
+
+test("authenticated customers are redirected to their own role dashboard", async ({ page }) => {
+  await installApiMocks(page, "CUSTOMER", {});
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/customer$/);
+  await expect(page.getByRole("heading", { name: "Approved shops" })).toBeVisible();
+});
+
+test("customer cart uses catalogue quantities, server pricing and explicit over-budget confirmation", async ({ page }) => {
+  let placedBody: Record<string, unknown> | undefined;
+  await installApiMocks(page, "CUSTOMER", {
+    "GET /shops/shop-1/products": { products: [product] },
+    "POST /orders/preflight": { total: "5.00", budget: { budgetConfigured: true, budgetAmount: "4.00", spentAmount: "0.00", remainingAfterEstimate: "-1.00", isOverBudget: true, requiresConfirmation: true } },
+    "POST /orders": async (route) => {
+      placedBody = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({ json: { success: true, data: { order: { id: "order-1", total: "5.00" } } } });
+    },
+  });
+  await page.goto("/customer/shops/shop-1");
+  await page.getByLabel("Quantity").fill("2");
+  await page.getByRole("button", { name: "Add to cart" }).click();
+  await page.getByRole("button", { name: "Review server-priced total" }).click();
+  await expect(page.getByText("This order is over your monthly budget.")).toBeVisible();
+  await page.getByRole("button", { name: "Confirm over-budget order" }).click();
+  await expect(page.getByRole("status")).toContainText("Order placed for £5.00");
+  expect(placedBody).toMatchObject({
+    shopId: "shop-1",
+    items: [{ productId: "product-1", quantity: 2 }],
+    confirmOverBudget: true,
+  });
+});
+
+test("list checkout carries the customer's clear-list choice", async ({ page }) => {
+  let placedBody: Record<string, unknown> | undefined;
+  await installApiMocks(page, "CUSTOMER", {
+    "GET /grocery-lists/list-1": {
+      list: { id: "list-1", name: "Weekly", shopId: "shop-1", shop, estimatedTotal: "5.00", items: [{ id: "list-item-1", productId: "product-1", quantity: 2, product: { name: "Apples", price: "2.50" } }] },
+    },
+    "GET /shops/shop-1/products": { products: [product] },
+    "POST /orders/preflight": { total: "5.00", budget: { budgetConfigured: false, budgetAmount: null, spentAmount: "0.00", remainingAfterEstimate: "0.00", isOverBudget: false, requiresConfirmation: false } },
+    "POST /orders": async (route) => {
+      placedBody = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({ json: { success: true, data: { order: { id: "order-2", total: "5.00" } } } });
+    },
+  });
+  await page.goto("/customer/lists/list-1");
+  await page.getByLabel("Clear list after successful order").check();
+  await page.getByRole("button", { name: "Review server-priced total" }).click();
+  await page.getByRole("button", { name: "Place order" }).click();
+  await expect(page.getByRole("status")).toContainText("Order placed");
+  expect(placedBody).toMatchObject({ sourceGroceryListId: "list-1", sourceListChoice: "CLEAR" });
+});
+
+test("customer resolves an unavailable-item request from their own order", async ({ page }) => {
+  let resolutionPath = "";
+  let resolutionStatus = "PENDING";
+  const preparingOrder = { ...order, status: "PREPARING", changeRequests: [{ id: "change-1", status: resolutionStatus, reason: "Out of stock", createdAt: new Date().toISOString(), items: [{ id: "change-item-1", action: "REMOVE", currentQuantity: 2, proposedQuantity: 0 }] }] };
+  await installApiMocks(page, "CUSTOMER", {
+    "GET /orders/order-1": async (route) => {
+      await route.fulfill({ json: { success: true, data: { order: { ...preparingOrder, changeRequests: [{ ...preparingOrder.changeRequests[0], status: resolutionStatus }] } } } });
+    },
+    "GET /orders/order-1/qr": { qrPickup: null, canReplace: false },
+    "PATCH /orders/changes/change-1/approve": async (route) => {
+      resolutionPath = new URL(route.request().url()).pathname;
+      resolutionStatus = "APPROVED";
+      await route.fulfill({ json: { success: true, data: { order: { ...preparingOrder, changeRequests: [{ ...preparingOrder.changeRequests[0], status: resolutionStatus }] } } } });
+    },
+  });
+  await page.goto("/customer/orders/order-1");
+  await page.getByRole("button", { name: "Approve changes" }).click();
+  await expect(page.getByText("Shop change request · approved")).toBeVisible();
+  expect(resolutionPath).toContain("/orders/changes/change-1/approve");
+});
+
+test("customer can modify and cancel an order before preparation", async ({ page }) => {
+  let modifiedItems: unknown;
+  let cancelled = false;
+  await installApiMocks(page, "CUSTOMER", {
+    "GET /orders/order-1": { order },
+    "GET /shops/shop-1/products": { products: [product] },
+    "PATCH /orders/order-1/items": async (route) => {
+      modifiedItems = (route.request().postDataJSON() as { items: unknown }).items;
+      await route.fulfill({ json: { success: true, data: { order: { ...order, total: "7.50" } } } });
+    },
+    "DELETE /orders/order-1": async (route) => {
+      cancelled = true;
+      await route.fulfill({ json: { success: true, data: { order: { ...order, status: "CANCELLED" } } } });
+    },
+  });
+  await page.goto("/customer/orders/order-1");
+  await page.getByLabel("Quantity").fill("3");
+  await page.getByRole("button", { name: "Save order changes" }).click();
+  await expect(page.getByText("Order status")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel order" }).click();
+  expect(modifiedItems).toEqual([{ productId: "product-1", quantity: 3 }]);
+  expect(cancelled).toBe(true);
+});
+
+test("customer can explicitly replace a ready order QR after revisiting", async ({ page }) => {
+  await installApiMocks(page, "CUSTOMER", {
+    "GET /orders/order-1": { order: { ...order, status: "READY_FOR_PICKUP" } },
+    "GET /orders/order-1/qr": { qrPickup: { id: "qr-old", issuedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 3600000).toISOString(), consumedAt: null, revokedAt: null, isActive: true }, canReplace: true },
+    "POST /orders/order-1/qr/replace": { qrPickup: { issuedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 3600000).toISOString(), replacedPrevious: true }, token: "opaque-fresh-token", qrCodeDataUrl: "data:image/png;base64,ZmFrZQ==" },
+  });
+  await page.goto("/customer/orders/order-1");
+  await page.getByRole("button", { name: "Generate replacement QR" }).click();
+  await expect(page.getByAltText("Your secure pickup QR code")).toBeVisible();
+  await expect(page.getByText(/Valid until/)).toBeVisible();
+});
+
+test("shop owner manages categories and adds a product from the category catalogue", async ({ page }) => {
+  let categories: { id: string; name: string }[] = [];
+  let createdProduct: Record<string, unknown> | undefined;
+  await installApiMocks(page, "SHOP_OWNER", {
+    "GET /shops/mine": { shops: [shop] },
+    "GET /shops/shop-1/manage/categories": async (route) => {
+      await route.fulfill({ json: { success: true, data: { categories } } });
+    },
+    "GET /shops/shop-1/manage/products": { products: [] },
+    "POST /shops/shop-1/categories": async (route) => {
+      const body = route.request().postDataJSON() as { name: string };
+      categories = [{ id: "category-1", name: body.name }];
+      await route.fulfill({ json: { success: true, data: { category: categories[0] } } });
+    },
+    "POST /shops/shop-1/products": async (route) => {
+      createdProduct = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({ json: { success: true, data: { product: { ...product, name: createdProduct.name } } } });
+    },
+  });
+  await page.goto("/shop/catalogue");
+  await page.getByLabel("Name").first().fill("Fruit");
+  await page.getByRole("button", { name: "Add category" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).nth(1).fill("Apples");
+  await page.getByLabel("Price").fill("2.50");
+  await page.getByLabel("Unit").fill("each");
+  await expect(page.getByRole("button", { name: "Create product" })).toBeEnabled();
+  await page.getByRole("combobox").selectOption("category-1");
+  await page.getByRole("button", { name: "Create product" }).click();
+  await expect.poll(() => createdProduct).toBeDefined();
+  expect(createdProduct).toMatchObject({ categoryId: "category-1", name: "Apples", unit: "each" });
+});
+
+test("shop owner lists, assigns and removes staff through the authenticated shop context", async ({ page }) => {
+  let removed = false;
+  await installApiMocks(page, "SHOP_OWNER", {
+    "GET /shops/mine": { shops: [shop] },
+    "GET /shops/shop-1/staff": { staff: [{ id: "membership-1", joinedAt: new Date().toISOString(), user: { id: "staff-1", name: "Sam Staff", email: "sam@example.com", status: "ACTIVE" } }] },
+    "POST /shops/shop-1/staff": { membership: { id: "membership-2", userId: "staff-2" } },
+    "DELETE /shops/shop-1/staff/staff-1": async (route) => {
+      removed = true;
+      await route.fulfill({ json: { success: true, data: { removed: true } } });
+    },
+  });
+  await page.goto("/shop/staff");
+  await expect(page.getByText("sam@example.com")).toBeVisible();
+  await page.getByLabel("Existing account email").fill("new@example.com");
+  await page.getByRole("button", { name: "Assign staff" }).click();
+  await page.getByRole("button", { name: "Remove staff access" }).click();
+  expect(removed).toBe(true);
+});
+
+test("shop staff can request unavailable-item removal and wait for customer response", async ({ page }) => {
+  let requestedItems: string[] = [];
+  let changeRequestCreated = false;
+  await installApiMocks(page, "SHOP_STAFF", {
+    "GET /shops/mine": { shops: [shop] },
+    "GET /shops/shop-1/orders": async (route) => {
+      const changeRequests = changeRequestCreated
+        ? [{ id: "change-1", status: "PENDING", reason: "Out of stock", createdAt: new Date().toISOString(), items: [] }]
+        : [];
+      await route.fulfill({ json: { success: true, data: { orders: [{ ...order, status: "PREPARING", changeRequests }] } } });
+    },
+    "POST /shops/shop-1/orders/order-1/change-requests": async (route) => {
+      requestedItems = (route.request().postDataJSON() as { orderItemIds: string[] }).orderItemIds;
+      changeRequestCreated = true;
+      await route.fulfill({ json: { success: true, data: { change: { id: "change-1", status: "PENDING" } } } });
+    },
+  });
+  await page.goto("/shop/orders");
+  await page.getByRole("checkbox", { name: "Unavailable" }).check();
+  await page.getByLabel("Reason for unavailable items (optional)").fill("Out of stock");
+  await page.getByRole("button", { name: "Request removal of unavailable items" }).click();
+  await expect(page.getByText("Wait for the customer to approve or decline the requested item removals.")).toBeVisible();
+  expect(requestedItems).toEqual(["item-1"]);
+});
+
+test("shop staff verifies manual order ID before confirming cash payment", async ({ page }) => {
+  let paymentRequested = false;
+  await installApiMocks(page, "SHOP_STAFF", {
+    "GET /shops/mine": { shops: [shop] },
+    "POST /shops/shop-1/qr/verify": { verified: true, orderId: "order-1", paymentConfirmed: false },
+    "POST /shops/shop-1/orders/order-1/payment/confirm": async (route) => {
+      paymentRequested = true;
+      await route.fulfill({ json: { success: true, data: { payment: { status: "CONFIRMED" } } } });
+    },
+  });
+  await page.goto("/shop/pickup");
+  await page.getByLabel("Order ID").fill("order-1");
+  await page.getByRole("button", { name: "Verify Order" }).click();
+  await expect(page.getByRole("status")).toContainText("Cash payment must still be confirmed separately");
+  expect(paymentRequested).toBe(false);
+  await page.getByRole("button", { name: "Confirm cash payment" }).click();
+  await expect(page.getByRole("status")).toContainText("Order completed");
+  expect(paymentRequested).toBe(true);
 });

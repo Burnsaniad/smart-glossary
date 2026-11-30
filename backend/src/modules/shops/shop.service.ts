@@ -51,6 +51,24 @@ export async function listApprovedShops() {
   });
 }
 
+export async function listMyShops(userId: string, role: UserRole) {
+  const prisma = getPrisma();
+  if (role === UserRole.SHOP_OWNER) {
+    return prisma.shop.findMany({
+      where: { ownerId: userId },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+  if (role === UserRole.SHOP_STAFF) {
+    const membership = await prisma.shopStaff.findUnique({
+      where: { userId },
+      include: { shop: true },
+    });
+    return membership ? [membership.shop] : [];
+  }
+  throw new ForbiddenError('Shop role required');
+}
+
 export async function getShop(shopId: string) {
   const shop = await getPrisma().shop.findFirst({
     where: { id: shopId, status: ShopStatus.APPROVED },

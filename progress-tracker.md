@@ -3,10 +3,10 @@
 Update after every meaningful planning, design, or implementation change. Mark implementation complete only after inspecting the repository and verifying it.
 
 ## Current Phase
-**Phase 10 — Frontend Implementation — COMPLETE.**
+**Phase 10 — Frontend Implementation and approved remediation — COMPLETE; awaiting owner review.**
 
 ## Current Goal
-Await owner review and approval of Phase 10. Phase 11 and subsequent phases remain unstarted.
+Await owner review and approval of the Phase 10 remediation. Phase 11 and subsequent phases remain unstarted.
 
 ---
 
@@ -322,37 +322,46 @@ Await owner review and approval of Phase 10. Phase 11 and subsequent phases rema
 ### Phase 10 Verified Checks (frontend)
 | Command | Result |
 |---|---|
-| `npm test` | ✅ 5/5 component tests passed |
+| `npm test` | ✅ 11/11 unit, component, and API tests passed |
 | `npm run type-check` | ✅ No errors |
-| `npm run lint` | ✅ No errors |
-| `npm run build` | ✅ 19 routes generated |
-| `npm run test:e2e` | ✅ 4/4 desktop/mobile smoke tests passed |
+| `npm run lint` | ✅ No errors or warnings |
+| `npm run build` | ✅ Production build; 19 routes generated |
+| `npm run test:e2e` | ✅ 24/24 authenticated and public critical-flow tests passed across desktop/mobile Chromium |
 
-### Phase 10 Verified Checks (backend baseline)
+### Phase 10 Remediation (2026-11-30)
+- [x] Added authenticated owner/staff shop-context discovery and made shop dashboards accept either authorized role without redirect races.
+- [x] Added catalogue-backed cart quantities, one-shop grocery-list checkout, explicit keep/clear choice, server-priced budget preflight, and backend-enforced over-budget confirmation.
+- [x] Added customer order modification/cancellation and change-request resolution, plus shop unavailable-item requests.
+- [x] Added customer QR revisit/replacement and constrained shop replacement; replacement revokes the active token and is rejected after any token is consumed.
+- [x] Added owner-only category and staff management; improved scanner lifecycle, API errors, and logout UX.
+- [x] Added authenticated Playwright critical-flow coverage for customer, owner, and staff workflows, run at desktop and mobile viewports.
+- [x] No schema/migration changes; no payment policy changes, frontend live-backend E2E, online payments, notifications, prediction, or deployment work was added.
+
+### Phase 10 Remediation Verified Checks
 | Command | Result |
 |---|---|
-| `npm test` | ✅ 75/75 tests passed |
-| `npm run type-check` | ✅ No errors |
-| `npm run lint` | ✅ No errors |
-| `npm run format:check` | ✅ All files formatted |
-| `npm run build` | ✅ Compiled to `dist/` |
-| `npx prisma validate` | ✅ Schema valid |
-| `npx prisma migrate status` | ✅ 5 migrations; database up to date |
+| `backend: npm test` | ✅ 81/81 tests passed |
+| `backend: npm run type-check` | ✅ No errors |
+| `backend: npm run lint` | ✅ No errors |
+| `backend: npm run format:check` | ✅ All files formatted |
+| `backend: npm run build` | ✅ Compiled to `dist/` |
+| `backend: npx prisma validate` | ✅ Schema valid |
+| `backend: npx prisma migrate status` | ✅ 5 migrations; database up to date |
 
 ---
 
-## Implementation Status (Verified — 2026-11-28)
+## Implementation Status (Verified — 2026-11-30)
 - Repository/package manager: **npm 12.2.1 / Node.js 26.12.0**.
-- Backend: Express 5.3.0, TypeScript 5.9.3, fully configured. **Foundation complete.**
-- Frontend: Directory scaffolded. **No Next.js app yet (Phase 10).**
-- PostgreSQL/Prisma schema: **Phase 2 data model complete; 2 migrations applied.**
+- Backend: Express 5.3.0, TypeScript 5.9.3, with Phases 1–9 complete and approved Phase 10 remediation verified.
+- Frontend: Next.js 16 app and approved Phase 10 remediation implemented; frontend unit, type, lint, build, and desktop/mobile Playwright checks pass.
+- PostgreSQL/Prisma schema: **Phase 2 data model complete; 5 migrations present and database reported up to date.** No migration was added for this remediation.
 - Authentication/authorization: **Phase 3 complete.**
 - Shop approval/catalogue: **Phase 4 complete.**
 - Grocery lists/budget: **Phase 5 complete.**
 - Order lifecycle: **Phase 6 complete.**
-- QR issue/replace/verify: **Implemented (Phase 7).**
-- Cash payment confirmation: **Implemented (Phase 8).**
-- Notifications: **Implemented (Phase 9).**
+- QR issue/replace/verify: **Phase 7 complete; approved customer replacement policy implemented in Phase 10 remediation.**
+- Cash payment confirmation: **Phase 8 complete; unchanged by remediation.**
+- Notifications: **Phase 9 complete; unchanged by remediation.**
 - Docs/diagrams: All 4 PNG diagrams confirmed present in `docs/diagrams/`.
 
 ---
@@ -382,7 +391,7 @@ Await owner review and approval of Phase 10. Phase 11 and subsequent phases rema
 7. **[Resolved behavior / open timeout]** Post-preparation changes use explicit customer approval or decline. Decline cancels the order. Automatic timeout and approval/cancellation behavior remain undefined and `expiresAt` is not assigned.
 8. **[Post-MVP unless reprioritized]** Pantry scope, expiration window, MVP priority.
 9. **[Resolved]** The monthly budget MVP is included in Phase 5.
-10. **[Needed before Phase 10]** Final UI branding (palette, fonts, logo, radius), deployment provider.
+10. **[Deferred]** Permanent UI branding. The current neutral design is intentional; deployment remains outside the approved MVP remediation scope.
 
 ---
 

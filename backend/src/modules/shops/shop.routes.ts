@@ -6,6 +6,7 @@ import {
   approve,
   get,
   list,
+  mine,
   pending,
   register,
   reject,
@@ -18,6 +19,12 @@ export const shopRouter = Router();
 export const adminShopRouter = Router();
 
 shopRouter.get('/', list);
+shopRouter.get(
+  '/mine',
+  requireAuthentication(),
+  requireRoles(UserRole.SHOP_OWNER, UserRole.SHOP_STAFF),
+  mine,
+);
 shopRouter.get('/:shopId', get);
 shopRouter.post(
   '/',

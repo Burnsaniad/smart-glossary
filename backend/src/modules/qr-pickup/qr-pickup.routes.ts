@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireAuthentication, requireRoles } from '../auth/auth.middleware.js';
 import { UserRole } from '../../generated/prisma/index.js';
-import { customerQrPickup, replace, verify } from './qr-pickup.controller.js';
+import { customerQrPickup, customerReplace, replace, verify } from './qr-pickup.controller.js';
 
 export const qrPickupRouter = Router();
 
@@ -10,6 +10,12 @@ qrPickupRouter.get(
   requireAuthentication(),
   requireRoles(UserRole.CUSTOMER),
   customerQrPickup,
+);
+qrPickupRouter.post(
+  '/orders/:orderId/qr/replace',
+  requireAuthentication(),
+  requireRoles(UserRole.CUSTOMER),
+  customerReplace,
 );
 
 export const shopQrPickupRouter = Router();

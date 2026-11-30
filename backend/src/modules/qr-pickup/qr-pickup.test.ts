@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OrderStatus, ShopStatus, UserRole, UserStatus } from '../../generated/prisma/index.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
-import { hashOpaqueToken, replaceQrPickup, verifyQrPickup } from './qr-pickup.service.js';
+import {
+  getCustomerQrPickup,
+  hashOpaqueToken,
+  replaceCustomerQrPickup,
+  replaceQrPickup,
+  verifyQrPickup,
+} from './qr-pickup.service.js';
 
 const mocks = vi.hoisted(() => ({
   shopFindUnique: vi.fn(),
@@ -84,11 +90,11 @@ describe('QR pickup', () => {
       id: 'order-1',
       status: OrderStatus.READY_FOR_PICKUP,
     });
-    mocks.qrFindFirst.mockResolvedValue({
+    mocks.qrFindFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
       id: 'qr-old',
       issuedAt: new Date(),
     });
-    mocks.qrUpdate.mockResolvedValue({ id: 'qr-old', isActive: false });
+    mocks.qrUpdateMany.mockResolvedValue({ count: 1 });
     mocks.qrCreate.mockResolvedValue({
       id: 'qr-new',
       issuedAt: new Date(),
@@ -99,10 +105,69 @@ describe('QR pickup', () => {
 
     expect(result.qrPickup.replacedPrevious).toBe(true);
     expect(result.token).toEqual(expect.any(String));
-    expect(mocks.qrUpdate).toHaveBeenCalledWith(
+    expect(mocks.qrUpdateMany).toHaveBeenCalledWith(expect.anything());
+  });
+
+  it('lets an order owner replace an unexpired QR before verification', async () => {
+    mocks.orderFindFirst.mockResolvedValue({
+      id: 'order-1',
+      status: OrderStatus.READY_FOR_PICKUP,
+    });
+    mocks.qrFindFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: 'qr-old',
+      issuedAt: new Date(),
+    });
+    mocks.qrUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.qrCreate.mockResolvedValue({
+      id: 'qr-new',
+      issuedAt: new Date(),
+      expiresAt: new Date(Date.now() + 3600000),
+    });
+
+    await expect(replaceCustomerQrPickup('customer-1', 'order-1')).resolves.toMatchObject({
+      qrPickup: { replacedPrevious: true },
+      token: expect.any(String),
+      qrCodeDataUrl: 'data:image/png;base64,test',
+    });
+    expect(mocks.qrUpdateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ isActive: false, revokedAt: expect.any(Date) }),
       }),
+    );
+  });
+
+  it('does not expose replacement capability after a token has been consumed', async () => {
+    mocks.orderFindFirst.mockResolvedValue({
+      id: 'order-1',
+      status: OrderStatus.READY_FOR_PICKUP,
+    });
+    mocks.qrFindFirst
+      .mockResolvedValueOnce({
+        id: 'qr-used',
+        isActive: false,
+        consumedAt: new Date(),
+      })
+      .mockResolvedValueOnce({ id: 'qr-used' })
+      .mockResolvedValueOnce({ id: 'qr-used' });
+
+    await expect(getCustomerQrPickup('customer-1', 'order-1')).resolves.toMatchObject({
+      canReplace: false,
+    });
+    await expect(replaceCustomerQrPickup('customer-1', 'order-1')).rejects.toBeInstanceOf(
+      ConflictError,
+    );
+  });
+
+  it('rejects customer QR replacement for another customer or non-ready order', async () => {
+    mocks.orderFindFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: 'order-1',
+      status: OrderStatus.PREPARING,
+    });
+    await expect(replaceCustomerQrPickup('customer-2', 'order-1')).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    await expect(replaceCustomerQrPickup('customer-1', 'order-1')).rejects.toBeInstanceOf(
+      ConflictError,
     );
   });
 

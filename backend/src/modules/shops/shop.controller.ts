@@ -7,6 +7,7 @@ import {
   assignStaff,
   getShop,
   listApprovedShops,
+  listMyShops,
   listPendingShops,
   listStaff,
   registerShop,
@@ -32,6 +33,16 @@ export async function register(req: Request, res: Response, next: NextFunction):
 export async function list(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const shops = await listApprovedShops();
+    res.status(200).json(successResponse({ shops }));
+  } catch (error: unknown) {
+    next(error);
+  }
+}
+
+export async function mine(_req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const user = authUser(res);
+    const shops = await listMyShops(user.id, user.role);
     res.status(200).json(successResponse({ shops }));
   } catch (error: unknown) {
     next(error);

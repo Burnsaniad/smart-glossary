@@ -19,6 +19,7 @@ import {
   cancelOrder,
   declineChangeRequest,
   placeOrder,
+  preflightOrder,
   startPreparation,
   updateOrderItems,
 } from './order.service.js';
@@ -47,6 +48,8 @@ const mocks = vi.hoisted(() => ({
   qrPickupFindUnique: vi.fn(),
   qrPickupUpdate: vi.fn(),
   qrPickupUpdateMany: vi.fn(),
+  monthlyBudgetFindUnique: vi.fn(),
+  paymentFindMany: vi.fn(),
   transaction: vi.fn(),
 }));
 
@@ -83,6 +86,8 @@ vi.mock('../../lib/db.js', () => ({
         update: mocks.qrPickupUpdate,
         updateMany: mocks.qrPickupUpdateMany,
       },
+      monthlyBudget: { findUnique: mocks.monthlyBudgetFindUnique },
+      payment: { findMany: mocks.paymentFindMany },
       $transaction: mocks.transaction,
     };
     return prisma;
@@ -131,9 +136,13 @@ describe('order lifecycle', () => {
           update: mocks.qrPickupUpdate,
           updateMany: mocks.qrPickupUpdateMany,
         },
+        monthlyBudget: { findUnique: mocks.monthlyBudgetFindUnique },
+        payment: { findMany: mocks.paymentFindMany },
       };
       return callback(tx);
     });
+    mocks.monthlyBudgetFindUnique.mockResolvedValue(null);
+    mocks.paymentFindMany.mockResolvedValue([]);
   });
 
   it('places an order with authoritative prices and snapshots', async () => {
@@ -172,6 +181,53 @@ describe('order lifecycle', () => {
         }),
       }),
     );
+  });
+
+  it('preflights using backend product prices and current budget spending', async () => {
+    mocks.shopFindFirst.mockResolvedValue({ id: 'shop-1', status: ShopStatus.APPROVED });
+    mocks.productFindMany.mockResolvedValue([
+      { id: 'product-1', name: 'Apple', price: { toString: () => '2.50' } },
+    ]);
+    mocks.monthlyBudgetFindUnique.mockResolvedValue({ amount: { toString: () => '4.00' } });
+    mocks.paymentFindMany.mockResolvedValue([{ amount: { toString: () => '1.00' } }]);
+
+    const result = await preflightOrder('customer-1', {
+      shopId: 'shop-1',
+      items: [{ productId: 'product-1', quantity: 2 }],
+    });
+
+    expect(result.total).toBe('5.00');
+    expect(result.budget).toMatchObject({
+      estimatedTotal: '5.00',
+      spentAmount: '1.00',
+      isOverBudget: true,
+      requiresConfirmation: true,
+    });
+  });
+
+  it('requires explicit confirmation when the server-calculated order exceeds budget', async () => {
+    mocks.shopFindFirst.mockResolvedValue({ id: 'shop-1', status: ShopStatus.APPROVED });
+    mocks.productFindMany.mockResolvedValue([
+      { id: 'product-1', name: 'Apple', price: { toString: () => '5.00' } },
+    ]);
+    mocks.monthlyBudgetFindUnique.mockResolvedValue({ amount: { toString: () => '4.00' } });
+    mocks.orderCreate.mockResolvedValue({ id: 'order-1', status: OrderStatus.PENDING });
+
+    await expect(
+      placeOrder('customer-1', {
+        shopId: 'shop-1',
+        items: [{ productId: 'product-1', quantity: 1 }],
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(mocks.orderCreate).not.toHaveBeenCalled();
+
+    await expect(
+      placeOrder('customer-1', {
+        shopId: 'shop-1',
+        items: [{ productId: 'product-1', quantity: 1 }],
+        confirmOverBudget: true,
+      }),
+    ).resolves.toMatchObject({ id: 'order-1' });
   });
 
   it('rejects unavailable or wrong-shop products', async () => {

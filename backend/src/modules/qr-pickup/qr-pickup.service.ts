@@ -96,12 +96,12 @@ export async function getCustomerQrPickup(customerId: string, orderId: string) {
   const prisma = getPrisma();
   const order = await prisma.customerOrder.findFirst({
     where: { id: orderId, customerId },
-    select: { id: true },
+    select: { id: true, status: true },
   });
   if (!order) throw new NotFoundError('Order not found');
 
   const qrPickup = await prisma.qRPickup.findFirst({
-    where: { orderId, isActive: true },
+    where: { orderId },
     select: {
       id: true,
       issuedAt: true,
@@ -110,8 +110,69 @@ export async function getCustomerQrPickup(customerId: string, orderId: string) {
       revokedAt: true,
       isActive: true,
     },
+    orderBy: { issuedAt: 'desc' },
   });
-  return qrPickup;
+  const consumedQr = await prisma.qRPickup.findFirst({
+    where: { orderId, consumedAt: { not: null } },
+    select: { id: true },
+  });
+  return {
+    qrPickup,
+    canReplace: order.status === OrderStatus.READY_FOR_PICKUP && consumedQr === null,
+  };
+}
+
+export async function replaceCustomerQrPickup(customerId: string, orderId: string) {
+  const prisma = getPrisma();
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.customerOrder.findFirst({
+      where: { id: orderId, customerId },
+      select: { id: true, status: true },
+    });
+    if (!order) throw new NotFoundError('Order not found');
+    if (order.status !== OrderStatus.READY_FOR_PICKUP) {
+      throw new ConflictError('QR pickup can only be replaced for ready orders');
+    }
+
+    const consumedQr = await tx.qRPickup.findFirst({
+      where: { orderId, consumedAt: { not: null } },
+      select: { id: true },
+    });
+    if (consumedQr) {
+      throw new ConflictError('QR pickup cannot be replaced after verification');
+    }
+
+    const activeQr = await tx.qRPickup.findFirst({
+      where: { orderId, isActive: true, consumedAt: null, revokedAt: null },
+      orderBy: { issuedAt: 'desc' },
+    });
+    if (activeQr) {
+      const revoked = await tx.qRPickup.updateMany({
+        where: {
+          id: activeQr.id,
+          isActive: true,
+          consumedAt: null,
+          revokedAt: null,
+        },
+        data: { isActive: false, revokedAt: new Date() },
+      });
+      if (revoked.count !== 1) {
+        throw new ConflictError('QR pickup is no longer replaceable');
+      }
+    }
+
+    const issued = await issueQrPickup(tx, orderId);
+    return {
+      qrPickup: {
+        id: issued.id,
+        issuedAt: issued.issuedAt,
+        expiresAt: issued.expiresAt,
+        replacedPrevious: activeQr !== null,
+      },
+      token: issued.token,
+      qrCodeDataUrl: issued.qrCodeDataUrl,
+    };
+  });
 }
 
 export async function replaceQrPickup(user: AuthenticatedUser, shopId: string, orderId: string) {
@@ -125,15 +186,15 @@ export async function replaceQrPickup(user: AuthenticatedUser, shopId: string, o
       select: { id: true, status: true },
     });
     if (!order) throw new NotFoundError('Order not found in this shop');
-    if (
-      order.status === OrderStatus.PENDING ||
-      order.status === OrderStatus.REJECTED ||
-      order.status === OrderStatus.CANCELLED ||
-      order.status === OrderStatus.COMPLETED ||
-      order.status === OrderStatus.EXPIRED
-    ) {
-      throw new ConflictError('QR pickup cannot be replaced for this order state');
+    if (order.status !== OrderStatus.READY_FOR_PICKUP) {
+      throw new ConflictError('QR pickup can only be replaced for ready orders');
     }
+
+    const consumedQr = await tx.qRPickup.findFirst({
+      where: { orderId, consumedAt: { not: null } },
+      select: { id: true },
+    });
+    if (consumedQr) throw new ConflictError('QR pickup cannot be replaced after verification');
 
     const activeQr = await tx.qRPickup.findFirst({
       where: { orderId, isActive: true, consumedAt: null, revokedAt: null },
@@ -142,10 +203,16 @@ export async function replaceQrPickup(user: AuthenticatedUser, shopId: string, o
     if (!activeQr) throw new ConflictError('There is no active QR pickup to replace');
 
     const now = new Date();
-    await tx.qRPickup.update({
-      where: { id: activeQr.id },
+    const revoked = await tx.qRPickup.updateMany({
+      where: {
+        id: activeQr.id,
+        isActive: true,
+        consumedAt: null,
+        revokedAt: null,
+      },
       data: { isActive: false, revokedAt: now },
     });
+    if (revoked.count !== 1) throw new ConflictError('QR pickup is no longer replaceable');
     const issued = await issueQrPickup(tx, orderId, now);
 
     return {

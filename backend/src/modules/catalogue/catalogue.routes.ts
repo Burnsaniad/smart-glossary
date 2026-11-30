@@ -31,21 +31,21 @@ catalogueRouter.get(
 catalogueRouter.post(
   '/:shopId/categories',
   requireAuthentication(),
-  requireRoles(UserRole.SHOP_OWNER, UserRole.SHOP_STAFF),
+  requireRoles(UserRole.SHOP_OWNER),
   requireShopAccess(),
   addCategory,
 );
 catalogueRouter.patch(
   '/:shopId/categories/:categoryId',
   requireAuthentication(),
-  requireRoles(UserRole.SHOP_OWNER, UserRole.SHOP_STAFF),
+  requireRoles(UserRole.SHOP_OWNER),
   requireShopAccess(),
   editCategory,
 );
 catalogueRouter.delete(
   '/:shopId/categories/:categoryId',
   requireAuthentication(),
-  requireRoles(UserRole.SHOP_OWNER, UserRole.SHOP_STAFF),
+  requireRoles(UserRole.SHOP_OWNER),
   requireShopAccess(),
   removeCategory,
 );
@@ -60,7 +60,7 @@ catalogueRouter.get(
 catalogueRouter.post(
   '/:shopId/products',
   requireAuthentication(),
-  requireRoles(UserRole.SHOP_OWNER, UserRole.SHOP_STAFF),
+  requireRoles(UserRole.SHOP_OWNER),
   requireShopAccess(),
   addProduct,
 );

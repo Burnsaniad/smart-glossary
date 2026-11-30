@@ -1,0 +1,55 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DashboardShell } from "./dashboard-shell";
+
+const mocks = vi.hoisted(() => ({
+  replace: vi.fn(),
+  auth: vi.fn(),
+  apiRequest: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mocks.replace }),
+}));
+
+vi.mock("@/hooks/use-auth", () => ({
+  useAuth: mocks.auth,
+}));
+
+vi.mock("@/lib/api", () => ({
+  apiRequest: mocks.apiRequest,
+}));
+
+describe("DashboardShell", () => {
+  afterEach(() => cleanup());
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("redirects a mismatched route to the authenticated user's dashboard", async () => {
+    mocks.auth.mockReturnValue({ user: { role: "CUSTOMER" }, loading: false, error: null, retry: vi.fn() });
+    render(<DashboardShell role="ADMIN" title="Admin"><p>Private admin content</p></DashboardShell>);
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/customer"));
+    expect(screen.queryByText("Private admin content")).not.toBeInTheDocument();
+  });
+
+  it("does not redirect a user away from a matching nested dashboard route", async () => {
+    mocks.auth.mockReturnValue({ user: { role: "CUSTOMER" }, loading: false, error: null, retry: vi.fn() });
+    render(<DashboardShell role="CUSTOMER" title="Orders"><p>Customer orders</p></DashboardShell>);
+
+    expect(screen.getByText("Customer orders")).toBeVisible();
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps logout failures visible and allows another attempt", async () => {
+    mocks.auth.mockReturnValue({ user: { role: "CUSTOMER" }, loading: false, error: null, retry: vi.fn() });
+    mocks.apiRequest.mockRejectedValueOnce(new Error("Network unavailable"));
+    render(<DashboardShell role="CUSTOMER" title="Orders"><p>Customer orders</p></DashboardShell>);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Network unavailable");
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
+  });
+});

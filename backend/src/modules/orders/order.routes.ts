@@ -10,6 +10,7 @@ import {
   customerOrders,
   declineChange,
   place,
+  preflight,
   prepare,
   ready,
   reject,
@@ -23,6 +24,7 @@ export const shopOrderRouter = Router();
 export const changeRequestRouter = Router();
 
 orderRouter.use(requireAuthentication());
+orderRouter.post('/preflight', requireRoles(UserRole.CUSTOMER), preflight);
 orderRouter.post('/', requireRoles(UserRole.CUSTOMER), place);
 orderRouter.get('/', requireRoles(UserRole.CUSTOMER), customerOrders);
 orderRouter.get('/:orderId', requireRoles(UserRole.CUSTOMER), customerOrder);

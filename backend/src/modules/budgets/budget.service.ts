@@ -1,6 +1,9 @@
 import { PaymentStatus } from '../../generated/prisma/index.js';
+import type { Prisma } from '../../generated/prisma/index.js';
 import { getPrisma } from '../../lib/db.js';
 import type { CheckMonthlyBudgetInput, SetMonthlyBudgetInput } from './budget.schemas.js';
+
+type BudgetClient = Pick<Prisma.TransactionClient, 'monthlyBudget' | 'payment'>;
 
 function decimalToCents(value: string | number): number {
   const text = typeof value === 'string' ? value : value.toFixed(2);
@@ -36,13 +39,17 @@ export async function getMonthlyBudget(customerId: string, month: string) {
   });
 }
 
-async function getConfirmedSpending(customerId: string, month: string): Promise<number> {
+async function getConfirmedSpending(
+  prisma: BudgetClient,
+  customerId: string,
+  month: string,
+): Promise<number> {
   const start = new Date(`${month}-01T00:00:00.000Z`);
   if (Number.isNaN(start.getTime())) return 0;
   const next = new Date(start);
   next.setUTCMonth(next.getUTCMonth() + 1);
 
-  const payments = await getPrisma().payment.findMany({
+  const payments = await prisma.payment.findMany({
     where: {
       status: PaymentStatus.CONFIRMED,
       confirmedAt: { gte: start, lt: next },
@@ -53,9 +60,17 @@ async function getConfirmedSpending(customerId: string, month: string): Promise<
   return payments.reduce((total, payment) => total + decimalToCents(payment.amount.toString()), 0);
 }
 
-export async function checkMonthlyBudget(customerId: string, input: CheckMonthlyBudgetInput) {
-  const budget = await getMonthlyBudget(customerId, input.month);
-  const spentCents = await getConfirmedSpending(customerId, input.month);
+export async function checkMonthlyBudgetWithClient(
+  prisma: BudgetClient,
+  customerId: string,
+  input: CheckMonthlyBudgetInput,
+) {
+  const budget = await prisma.monthlyBudget.findUnique({
+    where: {
+      customerId_month: { customerId, month: input.month },
+    },
+  });
+  const spentCents = await getConfirmedSpending(prisma, customerId, input.month);
   const estimatedCents = decimalToCents(input.estimatedTotal);
   const budgetCents = budget ? decimalToCents(budget.amount.toString()) : 0;
   const remainingBeforeEstimateCents = budgetCents - spentCents;
@@ -72,4 +87,8 @@ export async function checkMonthlyBudget(customerId: string, input: CheckMonthly
     isOverBudget: budget !== null && remainingAfterEstimateCents < 0,
     requiresConfirmation: budget !== null && remainingAfterEstimateCents < 0,
   };
+}
+
+export async function checkMonthlyBudget(customerId: string, input: CheckMonthlyBudgetInput) {
+  return checkMonthlyBudgetWithClient(getPrisma(), customerId, input);
 }

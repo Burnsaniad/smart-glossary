@@ -1,17 +1,39 @@
 import { z } from 'zod';
 
-const orderItemSchema = z.object({
+export const orderItemSchema = z.object({
   productId: z.string().trim().min(1),
   quantity: z.number().int().positive().max(100000),
 });
 
-export const placeOrderSchema = z
-  .object({
-    shopId: z.string().trim().min(1),
-    items: z.array(orderItemSchema).min(1).optional(),
-    sourceGroceryListId: z.string().trim().min(1).optional(),
+const orderSelectionSchema = z.object({
+  shopId: z.string().trim().min(1),
+  items: z.array(orderItemSchema).min(1).optional(),
+  sourceGroceryListId: z.string().trim().min(1).optional(),
+});
+
+function validateOrderSelection(value: z.infer<typeof orderSelectionSchema>) {
+  return (
+    value.sourceGroceryListId !== undefined || (value.items !== undefined && value.items.length > 0)
+  );
+}
+
+function validateNoDuplicateProducts(value: z.infer<typeof orderSelectionSchema>) {
+  return (
+    value.items === undefined ||
+    new Set(value.items.map((item) => item.productId)).size === value.items.length
+  );
+}
+
+export const orderPreflightSchema = orderSelectionSchema
+  .refine(validateOrderSelection, 'Provide catalogue items or a source grocery list')
+  .refine(validateNoDuplicateProducts, 'Duplicate products are not allowed');
+
+export const placeOrderSchema = orderSelectionSchema
+  .extend({
     sourceListChoice: z.enum(['KEEP', 'CLEAR']).optional(),
+    confirmOverBudget: z.boolean().optional(),
   })
+  .refine(validateOrderSelection, 'Provide catalogue items or a source grocery list')
   .refine(
     (value) =>
       value.sourceGroceryListId !== undefined ||
@@ -25,12 +47,7 @@ export const placeOrderSchema = z
       value.sourceListChoice === 'CLEAR',
     'A source grocery-list keep-or-clear choice is required',
   )
-  .refine(
-    (value) =>
-      value.items === undefined ||
-      new Set(value.items.map((item) => item.productId)).size === value.items.length,
-    'Duplicate products are not allowed',
-  );
+  .refine(validateNoDuplicateProducts, 'Duplicate products are not allowed');
 
 export const updateOrderItemsSchema = z.object({
   items: z
@@ -52,6 +69,7 @@ export const changeResponseSchema = z.object({
 });
 
 export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
+export type OrderPreflightInput = z.infer<typeof orderPreflightSchema>;
 export type UpdateOrderItemsInput = z.infer<typeof updateOrderItemsSchema>;
 export type CreateChangeRequestInput = z.infer<typeof changeRequestSchema>;
 export type ChangeResponseInput = z.infer<typeof changeResponseSchema>;
