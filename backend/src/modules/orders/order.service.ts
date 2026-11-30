@@ -19,6 +19,7 @@ import type {
   PlaceOrderInput,
   UpdateOrderItemsInput,
 } from './order.schemas.js';
+import { issueQrPickup } from '../qr-pickup/qr-pickup.service.js';
 
 const orderInclude = {
   items: {
@@ -314,9 +315,43 @@ async function transitionShopOrder(
 }
 
 export async function acceptOrder(user: AuthenticatedUser, shopId: string, orderId: string) {
-  return transitionShopOrder(user, shopId, orderId, OrderStatus.PENDING, {
-    status: OrderStatus.ACCEPTED,
-    acceptedAt: new Date(),
+  await requireShopAccess(user, shopId);
+  const prisma = getPrisma();
+
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.customerOrder.findFirst({
+      where: { id: orderId, shopId },
+    });
+    if (!order) throw new NotFoundError('Order not found in this shop');
+    if (order.status !== OrderStatus.PENDING) {
+      throw new ConflictError(`Expected order status PENDING, found ${order.status}`);
+    }
+
+    const acceptedAt = new Date();
+    const acceptedUpdate = await tx.customerOrder.updateMany({
+      where: { id: orderId, shopId, status: OrderStatus.PENDING },
+      data: { status: OrderStatus.ACCEPTED, acceptedAt },
+    });
+    if (acceptedUpdate.count !== 1) {
+      throw new ConflictError('The order is no longer pending acceptance');
+    }
+    const acceptedOrder = await tx.customerOrder.update({
+      where: { id: orderId },
+      data: { status: OrderStatus.ACCEPTED, acceptedAt },
+      include: orderInclude,
+    });
+    const qrPickup = await issueQrPickup(tx, orderId, acceptedAt);
+
+    return {
+      ...acceptedOrder,
+      pickupQr: {
+        id: qrPickup.id,
+        token: qrPickup.token,
+        qrCodeDataUrl: qrPickup.qrCodeDataUrl,
+        issuedAt: qrPickup.issuedAt,
+        expiresAt: qrPickup.expiresAt,
+      },
+    };
   });
 }
 

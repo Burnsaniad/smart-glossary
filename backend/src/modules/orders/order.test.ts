@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
   orderFindFirst: vi.fn(),
   orderFindUnique: vi.fn(),
   orderUpdate: vi.fn(),
+  orderUpdateMany: vi.fn(),
   orderItemDeleteMany: vi.fn(),
   orderItemCreateMany: vi.fn(),
   orderItemFindMany: vi.fn(),
@@ -41,6 +42,11 @@ const mocks = vi.hoisted(() => ({
   changeFindFirst: vi.fn(),
   changeCreate: vi.fn(),
   changeUpdate: vi.fn(),
+  qrPickupCreate: vi.fn(),
+  qrPickupFindFirst: vi.fn(),
+  qrPickupFindUnique: vi.fn(),
+  qrPickupUpdate: vi.fn(),
+  qrPickupUpdateMany: vi.fn(),
   transaction: vi.fn(),
 }));
 
@@ -57,6 +63,7 @@ vi.mock('../../lib/db.js', () => ({
         findFirst: mocks.orderFindFirst,
         findUnique: mocks.orderFindUnique,
         update: mocks.orderUpdate,
+        updateMany: mocks.orderUpdateMany,
       },
       orderItem: {
         deleteMany: mocks.orderItemDeleteMany,
@@ -68,6 +75,13 @@ vi.mock('../../lib/db.js', () => ({
         findFirst: mocks.changeFindFirst,
         create: mocks.changeCreate,
         update: mocks.changeUpdate,
+      },
+      qRPickup: {
+        create: mocks.qrPickupCreate,
+        findFirst: mocks.qrPickupFindFirst,
+        findUnique: mocks.qrPickupFindUnique,
+        update: mocks.qrPickupUpdate,
+        updateMany: mocks.qrPickupUpdateMany,
       },
       $transaction: mocks.transaction,
     };
@@ -98,6 +112,7 @@ describe('order lifecycle', () => {
           findFirst: mocks.orderFindFirst,
           findUnique: mocks.orderFindUnique,
           update: mocks.orderUpdate,
+          updateMany: mocks.orderUpdateMany,
         },
         orderItem: {
           deleteMany: mocks.orderItemDeleteMany,
@@ -108,6 +123,13 @@ describe('order lifecycle', () => {
           findFirst: mocks.changeFindFirst,
           create: mocks.changeCreate,
           update: mocks.changeUpdate,
+        },
+        qRPickup: {
+          create: mocks.qrPickupCreate,
+          findFirst: mocks.qrPickupFindFirst,
+          findUnique: mocks.qrPickupFindUnique,
+          update: mocks.qrPickupUpdate,
+          updateMany: mocks.qrPickupUpdateMany,
         },
       };
       return callback(tx);
@@ -225,10 +247,27 @@ describe('order lifecycle', () => {
     mocks.orderUpdate
       .mockResolvedValueOnce({ id: 'order-1', status: OrderStatus.ACCEPTED })
       .mockResolvedValueOnce({ id: 'order-1', status: OrderStatus.PREPARING });
+    mocks.orderUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.qrPickupCreate.mockResolvedValue({
+      id: 'qr-1',
+      issuedAt: new Date(),
+      expiresAt: new Date(),
+    });
 
     await expect(acceptOrder(staffUser, 'shop-1', 'order-1')).resolves.toMatchObject({
       status: OrderStatus.ACCEPTED,
     });
+    expect(mocks.qrPickupCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          orderId: 'order-1',
+          isActive: true,
+          tokenHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+          expiresAt: expect.any(Date),
+          issuedAt: expect.any(Date),
+        }),
+      }),
+    );
     await expect(startPreparation(staffUser, 'shop-1', 'order-1')).resolves.toMatchObject({
       status: OrderStatus.PREPARING,
     });

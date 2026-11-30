@@ -3,10 +3,10 @@
 Update after every meaningful planning, design, or implementation change. Mark implementation complete only after inspecting the repository and verifying it.
 
 ## Current Phase
-**Phase 6 — Order Management & Lifecycle — COMPLETE.**
+**Phase 7 — QR Pickup & Verification — COMPLETE.**
 
 ## Current Goal
-Await owner review and approval of Phase 6. Phase 7 and subsequent phases remain unstarted.
+Await owner review and approval of Phase 7. Phase 8 and subsequent phases remain unstarted.
 
 ---
 
@@ -216,6 +216,32 @@ Await owner review and approval of Phase 6. Phase 7 and subsequent phases remain
 | Command | Result |
 |---|---|
 | `npm test` | ✅ 50/50 tests passed |
+| `npm run type-check` | ✅ No errors |
+| `npm run lint` | ✅ No errors |
+| `npm run format:check` | ✅ All files formatted |
+| `npm run build` | ✅ Compiled to `dist/` |
+| `npx prisma validate` | ✅ Schema valid |
+| `npx prisma migrate status` | ✅ 4 migrations; database up to date |
+
+### Phase 7: QR Pickup & Verification (2026-11-30)
+- [x] Added the `qr-pickup` backend module with routes, controllers, Zod request validation, service logic, and tests.
+- [x] Shop acceptance now updates `PENDING → ACCEPTED` and issues an opaque cryptographic QR transactionally.
+- [x] QR payloads contain an opaque 256-bit base64url token only; the database stores only a SHA-256 token hash.
+- [x] Issued/replacement QR validity is exactly one hour from issuance.
+- [x] QR generation returns a data-URL image plus issuance/expiry metadata and the one-time opaque token only in issuance/replacement responses.
+- [x] Authorized owners and staff can replace the active QR for an order in their own approved shop.
+- [x] Replacement atomically revokes the prior active QR and creates a fresh one-hour QR.
+- [x] Staff verification supports opaque-token and manual order-ID fallback.
+- [x] Verification is restricted to `READY_FOR_PICKUP` orders from the staff member's or owner's own approved shop.
+- [x] Verification validates active/revoked/consumed/expired state and atomically consumes the QR with `updateMany`.
+- [x] QR verification does not change payment status or order completion status.
+- [x] No Phase 8 payment, frontend, notification, or subsequent-phase behavior was implemented.
+- [x] No Prisma schema or migration change was required because the Phase 2 QRPickup model and one-active-token constraint are already present.
+
+### Phase 7 Verified Checks (all run, all pass)
+| Command | Result |
+|---|---|
+| `npm test` | ✅ 58/58 tests passed |
 | `npm run type-check` | ✅ No errors |
 | `npm run lint` | ✅ No errors |
 | `npm run format:check` | ✅ All files formatted |
