@@ -3,10 +3,10 @@
 Update after every meaningful planning, design, or implementation change. Mark implementation complete only after inspecting the repository and verifying it.
 
 ## Current Phase
-**Phase 7 — QR Pickup & Verification — COMPLETE.**
+**Phase 8 — Payment & Order Completion — COMPLETE.**
 
 ## Current Goal
-Await owner review and approval of Phase 7. Phase 8 and subsequent phases remain unstarted.
+Await owner review and approval of Phase 8. Phase 9 and subsequent phases remain unstarted.
 
 ---
 
@@ -249,6 +249,32 @@ Await owner review and approval of Phase 7. Phase 8 and subsequent phases remain
 | `npx prisma validate` | ✅ Schema valid |
 | `npx prisma migrate status` | ✅ 4 migrations; database up to date |
 
+### Phase 8: Payment & Order Completion (2026-11-30)
+- [x] Added the `payments` backend module with shop routes, controller, service logic, and tests.
+- [x] Cash payment confirmation is restricted to authorized owner/staff users for an approved order shop.
+- [x] Payment requires `READY_FOR_PICKUP` order state.
+- [x] Payment requires a prior successful QR verification, evidenced by a consumed, non-revoked `QRPickup`.
+- [x] The payment amount is loaded from the order's server-authoritative total; no client amount is accepted.
+- [x] Payment creation and `READY_FOR_PICKUP → COMPLETED` order completion occur in one Prisma transaction.
+- [x] Completion sets `completedAt` and creates a `CASH` / `CONFIRMED` payment record.
+- [x] Duplicate payment protection uses the unique `payment.orderId` constraint and an existing-payment check.
+- [x] Concurrent completion protection uses a conditional `customerOrder.updateMany` requiring `READY_FOR_PICKUP`.
+- [x] Wrong role/shop, wrong order state, missing consumed QR, existing payment, concurrent completion, and rollback behavior are tested.
+- [x] QR verification remains separate and alone does not confirm payment or complete an order.
+- [x] No online payment, notification, frontend, or subsequent-phase behavior was implemented.
+- [x] No Prisma schema or migration change was required; the existing `Payment` model and order relation were sufficient.
+
+### Phase 8 Verified Checks (all run, all pass)
+| Command | Result |
+|---|---|
+| `npm test` | ✅ 65/65 tests passed |
+| `npm run type-check` | ✅ No errors |
+| `npm run lint` | ✅ No errors |
+| `npm run format:check` | ✅ All files formatted |
+| `npm run build` | ✅ Compiled to `dist/` |
+| `npx prisma validate` | ✅ Schema valid |
+| `npx prisma migrate status` | ✅ 4 migrations; database up to date |
+
 ---
 
 ## Implementation Status (Verified — 2026-11-28)
@@ -260,8 +286,8 @@ Await owner review and approval of Phase 7. Phase 8 and subsequent phases remain
 - Shop approval/catalogue: **Phase 4 complete.**
 - Grocery lists/budget: **Phase 5 complete.**
 - Order lifecycle: **Phase 6 complete.**
-- QR issue/replace/verify: **Not implemented (Phase 7).**
-- Cash payment confirmation: **Not implemented (Phase 8).**
+- QR issue/replace/verify: **Implemented (Phase 7).**
+- Cash payment confirmation: **Implemented (Phase 8).**
 - Notifications: **Not implemented (Phase 9).**
 - Docs/diagrams: All 4 PNG diagrams confirmed present in `docs/diagrams/`.
 
@@ -284,8 +310,8 @@ Await owner review and approval of Phase 7. Phase 8 and subsequent phases remain
 
 ## Open Questions
 1. **[Resolved]** Grocery lists are restricted to one approved shop; mixed-shop lists are not supported.
-2. **[BLOCKING Phase 7]** QR payload: opaque token (recommended) or readable order/customer data?
-3. **[BLOCKING Phase 7]** Exact start of 1-hour QR validity (assumed: QR issuance after acceptance).
+2. **[Resolved]** QR payload is an opaque cryptographically secure token only.
+3. **[Resolved]** The 1-hour QR validity starts at issuance after shop acceptance.
 4. **[BLOCKING Phase 6–7]** Separate no-show/order-expiry duration and timer start point. **No policy implemented in Phase 6.**
 5. **[BLOCKING Phase 9]** Email/SMS providers, event-channel matrix, retry/failure policy.
 6. **[Resolved]** Google Sign-In is not in scope for the current MVP.
