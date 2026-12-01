@@ -411,6 +411,15 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - [ ] Follow-up backend limitation: customer QR retrieval exposes QR status/metadata, not the original one-time QR token/image. After leaving the issuance/replacement view, the customer cannot recover that QR image without another replacement. Backend/API change is outside this frontend-only scope.
 - [x] No distinct UI was added for `GET /shops/:shopId/products/:productId` or shop-order detail because each returns data already present in the corresponding public catalogue or shop-order list. `/catalogue` is a duplicate route mount of the canonical `/shops` catalogue routes. Budget checking is exercised through checkout preflight, which uses the same server-side budget calculation; notification UI exposes the supported in-app list/read operations. No other missing user-facing endpoint was identified in the audited route groups.
 
+### Shared User Profile Feature (2026-12-01)
+- [x] Authenticated `GET /api/v1/auth/me` now returns the user's phone alongside existing safe profile fields.
+- [x] Added authenticated `PATCH /api/v1/auth/me`; target ID comes only from the auth context. Strict Zod validation permits name and nullable phone only; email, role, status, and arbitrary user IDs are rejected.
+- [x] Added `/profile` for CUSTOMER, SHOP_OWNER, SHOP_STAFF, and ADMIN, with editable name/phone and read-only email, role, and account status.
+- [x] Added Profile navigation for all four roles. The page uses existing responsive dashboard layout, API client, TanStack Query, and shared UI components.
+- [x] No Prisma schema changes; password changes, email changes, verification, and avatars remain out of scope.
+- [x] Verified: backend `npm test` (89/89), `npm run type-check`, `npm run lint`, and `npm run build`; frontend `npm test` (25/25), `npm run type-check`, `npm run lint`, and `npm run build`. Frontend component tests cover profile display/edit/validation/API failure and Profile navigation for all four roles.
+- [x] Backend tests use mocked persistence; no database-mutating operations or live database verification were performed.
+
 ---
 
 ## Implementation Status (Verified — 2026-11-30)
@@ -486,3 +495,10 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - [x] `frontend: npm test` — 11/11 passed; `npm run type-check`, `npm run lint`, and `npm run build` passed.
 - [x] `frontend: npm run test:e2e` — 26/26 desktop/mobile critical-flow tests passed.
 - [x] `git diff --check` passed.
+
+### Phase 1 Frontend Refactor (2026-12-01)
+- [x] Converted the login and registration App Router pages to Server Components.
+- [x] Extracted login and registration submissions into focused client form components.
+- [x] Converted the shared `Card` component to a Server Component-compatible wrapper.
+- [x] Moved Framer Motion rendering into a small `CardMotion` client component while preserving the existing Card API and styling.
+- [x] Added focused LoginForm, RegisterForm, and Card tests.

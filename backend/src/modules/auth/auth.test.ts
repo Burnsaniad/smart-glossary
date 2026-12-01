@@ -19,6 +19,7 @@ import { authRouter } from './auth.routes.js';
 const dbMocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
   create: vi.fn(),
+  update: vi.fn(),
 }));
 
 vi.mock('../../lib/db.js', () => ({
@@ -26,6 +27,7 @@ vi.mock('../../lib/db.js', () => ({
     user: {
       findUnique: dbMocks.findUnique,
       create: dbMocks.create,
+      update: dbMocks.update,
     },
     shop: {
       findUnique: dbMocks.findUnique,
@@ -71,6 +73,7 @@ describe('authentication', () => {
   beforeEach(() => {
     dbMocks.findUnique.mockReset();
     dbMocks.create.mockReset();
+    dbMocks.update.mockReset();
   });
 
   it('registers a customer and never accepts a client role', async () => {
@@ -118,6 +121,7 @@ describe('authentication', () => {
       id: 'customer-1',
       name: 'Test Customer',
       email: 'customer@example.com',
+      phone: '01700000000',
       passwordHash,
       role: UserRole.CUSTOMER,
       status: UserStatus.ACTIVE,
@@ -135,6 +139,99 @@ describe('authentication', () => {
     const me = await agent.get('/api/v1/auth/me');
     expect(me.status).toBe(200);
     expect(me.body.data.user.id).toBe('customer-1');
+    expect(me.body.data.user.phone).toBe('01700000000');
+    expect(me.body.data.user).not.toHaveProperty('passwordHash');
+  });
+
+  it('updates only the authenticated user name and phone', async () => {
+    const currentUser = {
+      id: 'customer-1',
+      name: 'Test Customer',
+      email: 'customer@example.com',
+      phone: '01700000000',
+      passwordHash: 'secret-hash',
+      role: UserRole.CUSTOMER,
+      status: UserStatus.ACTIVE,
+    };
+    dbMocks.findUnique.mockResolvedValue(currentUser);
+    dbMocks.update.mockImplementation(
+      (args: { where: { id: string }; data: { name?: string; phone?: string | null } }) => ({
+        ...currentUser,
+        ...args.data,
+      }),
+    );
+
+    const token = createToken('customer-1', UserRole.CUSTOMER);
+    const res = await supertest(createTestApp())
+      .patch('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: '  Updated Customer  ', phone: null });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.user).toMatchObject({
+      id: 'customer-1',
+      name: 'Updated Customer',
+      email: 'customer@example.com',
+      phone: null,
+      role: UserRole.CUSTOMER,
+      status: UserStatus.ACTIVE,
+    });
+    expect(res.body.data.user).not.toHaveProperty('passwordHash');
+    expect(dbMocks.update).toHaveBeenCalledWith({
+      where: { id: 'customer-1' },
+      data: { name: 'Updated Customer', phone: null },
+    });
+  });
+
+  it('rejects invalid profile values', async () => {
+    dbMocks.findUnique.mockResolvedValue({
+      id: 'customer-1',
+      name: 'Test Customer',
+      email: 'customer@example.com',
+      phone: null,
+      role: UserRole.CUSTOMER,
+      status: UserStatus.ACTIVE,
+    });
+    const token = createToken('customer-1', UserRole.CUSTOMER);
+    const app = createTestApp();
+
+    const invalidName = await supertest(app)
+      .patch('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'x' });
+    const invalidPhone = await supertest(app)
+      .patch('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ phone: '1'.repeat(31) });
+
+    expect(invalidName.status).toBe(422);
+    expect(invalidPhone.status).toBe(422);
+    expect(dbMocks.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects protected or other-user fields without updating the account', async () => {
+    dbMocks.findUnique.mockResolvedValue({
+      id: 'customer-1',
+      name: 'Test Customer',
+      email: 'customer@example.com',
+      phone: null,
+      role: UserRole.CUSTOMER,
+      status: UserStatus.ACTIVE,
+    });
+    const token = createToken('customer-1', UserRole.CUSTOMER);
+    const res = await supertest(createTestApp())
+      .patch('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: 'Changed Name',
+        email: 'other@example.com',
+        role: UserRole.ADMIN,
+        status: UserStatus.SUSPENDED,
+        userId: 'other-user',
+      });
+
+    expect(res.status).toBe(422);
+    expect(dbMocks.update).not.toHaveBeenCalled();
   });
 
   it('rejects invalid passwords without revealing account details', async () => {
@@ -174,6 +271,15 @@ describe('authentication', () => {
   it('requires authentication for protected endpoints', async () => {
     const res = await supertest(createTestApp()).get('/api/v1/auth/me');
     expect(res.status).toBe(401);
+  });
+
+  it('requires authentication to update a profile', async () => {
+    const res = await supertest(createTestApp())
+      .patch('/api/v1/auth/me')
+      .send({ name: 'Updated Name' });
+
+    expect(res.status).toBe(401);
+    expect(dbMocks.update).not.toHaveBeenCalled();
   });
 
   it('enforces role authorization', async () => {

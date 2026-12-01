@@ -11,6 +11,7 @@ import { ErrorState, LoadingState } from "@/components/ui/status";
 
 const navigation: Record<UserRole, { href: string; label: string }[]> = {
   CUSTOMER: [
+    { href: "/profile", label: "Profile" },
     { href: "/customer", label: "Shops" },
     { href: "/customer/register-shop", label: "Register Your Shop" },
     { href: "/customer/lists", label: "Grocery Lists" },
@@ -19,6 +20,7 @@ const navigation: Record<UserRole, { href: string; label: string }[]> = {
     { href: "/customer/notifications", label: "Notifications" },
   ],
   SHOP_OWNER: [
+    { href: "/profile", label: "Profile" },
     { href: "/shop", label: "Dashboard" },
     { href: "/shop/profile", label: "Shop profile" },
     { href: "/shop/catalogue", label: "Catalogue" },
@@ -27,12 +29,16 @@ const navigation: Record<UserRole, { href: string; label: string }[]> = {
     { href: "/shop/staff", label: "Staff" },
   ],
   SHOP_STAFF: [
+    { href: "/profile", label: "Profile" },
     { href: "/shop", label: "Dashboard" },
     { href: "/shop/catalogue", label: "Catalogue" },
     { href: "/shop/orders", label: "Orders" },
     { href: "/shop/pickup", label: "Pickup" },
   ],
-  ADMIN: [{ href: "/admin", label: "Shop approvals" }],
+  ADMIN: [
+    { href: "/profile", label: "Profile" },
+    { href: "/admin", label: "Shop approvals" },
+  ],
 };
 
 export function DashboardShell({

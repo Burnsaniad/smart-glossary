@@ -61,6 +61,16 @@ describe("DashboardShell", () => {
     expect(screen.queryByRole("link", { name: "Shop profile" })).not.toBeInTheDocument();
   });
 
+  it.each(["CUSTOMER", "SHOP_OWNER", "SHOP_STAFF", "ADMIN"] as const)(
+    "shows the personal profile link to %s",
+    (role) => {
+      mocks.auth.mockReturnValue({ user: { role }, loading: false, error: null, retry: vi.fn() });
+      render(<DashboardShell role={role} title="Dashboard"><p>Dashboard content</p></DashboardShell>);
+
+      expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/profile");
+    },
+  );
+
   it("keeps logout failures visible and allows another attempt", async () => {
     mocks.auth.mockReturnValue({ user: { role: "CUSTOMER" }, loading: false, error: null, retry: vi.fn() });
     mocks.apiRequest.mockRejectedValueOnce(new Error("Network unavailable"));

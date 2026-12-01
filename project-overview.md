@@ -63,6 +63,12 @@ The application has four roles:
 - Only the shop owner can change product prices and product availability.
 - Staff actions must be authorized and scoped to the staff member's own shop.
 
+### Personal profiles
+- Every authenticated role can view and update its own profile name and optional phone number.
+- Email, role, and account status are read-only in the profile.
+- Profile updates target the authenticated account; users cannot select another account or edit protected account fields.
+- Password changes, email changes, and profile pictures are not part of this feature.
+
 ## 5. Mandatory MVP Features
 
 The client questionnaire identifies these as mandatory:

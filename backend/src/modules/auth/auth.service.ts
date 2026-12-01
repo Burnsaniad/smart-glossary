@@ -5,7 +5,7 @@ import { env } from '../../config/env.js';
 import { getPrisma } from '../../lib/db.js';
 import { ConflictError, UnauthorizedError } from '../../lib/errors.js';
 import type { AuthenticatedUser, AuthTokenPayload } from './auth.types.js';
-import type { LoginInput, RegisterInput } from './auth.schemas.js';
+import type { LoginInput, RegisterInput, UpdateProfileInput } from './auth.schemas.js';
 
 const ACCESS_COOKIE_NAME = 'sgp_access';
 
@@ -17,6 +17,7 @@ function toPublicUser(user: {
   id: string;
   name: string;
   email: string;
+  phone: string | null;
   role: UserRole;
   status: UserStatus;
 }): AuthenticatedUser {
@@ -24,6 +25,7 @@ function toPublicUser(user: {
     id: user.id,
     name: user.name,
     email: user.email,
+    phone: user.phone,
     role: user.role,
     status: user.status,
   };
@@ -72,6 +74,22 @@ export async function authenticate(input: LoginInput): Promise<AuthenticatedUser
   if (user.status !== UserStatus.ACTIVE) {
     throw new UnauthorizedError('This account is not active');
   }
+
+  return toPublicUser(user);
+}
+
+export async function updateAuthenticatedUser(
+  userId: string,
+  input: UpdateProfileInput,
+): Promise<AuthenticatedUser> {
+  const prisma = getPrisma();
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      ...(input.name !== undefined && { name: input.name }),
+      ...(input.phone !== undefined && { phone: input.phone }),
+    },
+  });
 
   return toPublicUser(user);
 }
