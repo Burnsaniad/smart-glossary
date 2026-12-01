@@ -2,12 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/api";
 
 export function DashboardLogoutButton() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const queryClient = useQueryClient();
 
   async function logout() {
     setPending(true);
@@ -16,6 +18,8 @@ export function DashboardLogoutButton() {
       await apiRequest<{ loggedOut: boolean }>("/auth/logout", {
         method: "POST",
       });
+      queryClient.removeQueries({ queryKey: ["auth", "me"] });
+      queryClient.removeQueries({ queryKey: ["myShops"] });
       router.replace("/login");
     } catch (requestError) {
       setError(

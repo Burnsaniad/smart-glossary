@@ -1,4 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardShell } from "./dashboard-shell";
 
@@ -10,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mocks.replace }),
+  usePathname: () => "/shop",
 }));
 
 vi.mock("@/hooks/use-auth", () => ({
@@ -20,6 +23,17 @@ vi.mock("@/lib/api", () => ({
   apiRequest: mocks.apiRequest,
 }));
 
+function renderShell(children: ReactNode) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      {children}
+    </QueryClientProvider>,
+  );
+}
+
 describe("DashboardShell", () => {
   afterEach(() => cleanup());
 
@@ -29,7 +43,7 @@ describe("DashboardShell", () => {
 
   it("redirects a mismatched route to the authenticated user's dashboard", async () => {
     mocks.auth.mockReturnValue({ user: { role: "CUSTOMER" }, loading: false, error: null, retry: vi.fn() });
-    render(<DashboardShell role="ADMIN" title="Admin"><p>Private admin content</p></DashboardShell>);
+    renderShell(<DashboardShell role="ADMIN" title="Admin"><p>Private admin content</p></DashboardShell>);
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/customer"));
     expect(screen.queryByText("Private admin content")).not.toBeInTheDocument();
@@ -37,7 +51,7 @@ describe("DashboardShell", () => {
 
   it("does not redirect a user away from a matching nested dashboard route", async () => {
     mocks.auth.mockReturnValue({ user: { role: "CUSTOMER" }, loading: false, error: null, retry: vi.fn() });
-    render(<DashboardShell role="CUSTOMER" title="Orders"><p>Customer orders</p></DashboardShell>);
+    renderShell(<DashboardShell role="CUSTOMER" title="Orders"><p>Customer orders</p></DashboardShell>);
 
     expect(screen.getByText("Customer orders")).toBeVisible();
     expect(screen.getByRole("link", { name: "Register Your Shop" })).toHaveAttribute("href", "/customer/register-shop");
@@ -53,7 +67,7 @@ describe("DashboardShell", () => {
       retry: vi.fn(),
     });
 
-    render(
+    renderShell(
       <DashboardShell role="CUSTOMER" title="Orders">
         <p>Private customer content</p>
       </DashboardShell>,
@@ -73,7 +87,7 @@ describe("DashboardShell", () => {
       retry: vi.fn(),
     });
 
-    render(
+    renderShell(
       <DashboardShell role="ADMIN" title="Admin">
         <article>
           <h2>Server-rendered approval content</h2>
@@ -88,7 +102,7 @@ describe("DashboardShell", () => {
 
   it("shows shop profile navigation only to owners", () => {
     mocks.auth.mockReturnValue({ user: { role: "SHOP_OWNER" }, loading: false, error: null, retry: vi.fn() });
-    render(<DashboardShell role="SHOP_OWNER" title="Profile"><p>Owner profile</p></DashboardShell>);
+    renderShell(<DashboardShell role="SHOP_OWNER" title="Profile"><p>Owner profile</p></DashboardShell>);
 
     expect(screen.getByRole("link", { name: "Shop profile" })).toHaveAttribute("href", "/shop/profile");
     expect(screen.queryByRole("link", { name: "Register Your Shop" })).not.toBeInTheDocument();
@@ -96,7 +110,7 @@ describe("DashboardShell", () => {
 
   it("does not expose shop profile navigation to shop staff", () => {
     mocks.auth.mockReturnValue({ user: { role: "SHOP_STAFF" }, loading: false, error: null, retry: vi.fn() });
-    render(<DashboardShell role="SHOP_STAFF" title="Orders"><p>Staff orders</p></DashboardShell>);
+    renderShell(<DashboardShell role="SHOP_STAFF" title="Orders"><p>Staff orders</p></DashboardShell>);
 
     expect(screen.getByText("Staff orders")).toBeVisible();
     expect(screen.queryByRole("link", { name: "Shop profile" })).not.toBeInTheDocument();
@@ -106,7 +120,7 @@ describe("DashboardShell", () => {
     "shows the personal profile link to %s",
     (role) => {
       mocks.auth.mockReturnValue({ user: { role }, loading: false, error: null, retry: vi.fn() });
-      render(<DashboardShell role={role} title="Dashboard"><p>Dashboard content</p></DashboardShell>);
+      renderShell(<DashboardShell role={role} title="Dashboard"><p>Dashboard content</p></DashboardShell>);
 
       expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/profile");
     },
@@ -115,7 +129,7 @@ describe("DashboardShell", () => {
   it("keeps logout failures visible and allows another attempt", async () => {
     mocks.auth.mockReturnValue({ user: { role: "CUSTOMER" }, loading: false, error: null, retry: vi.fn() });
     mocks.apiRequest.mockRejectedValueOnce(new Error("Network unavailable"));
-    render(<DashboardShell role="CUSTOMER" title="Orders"><p>Customer orders</p></DashboardShell>);
+    renderShell(<DashboardShell role="CUSTOMER" title="Orders"><p>Customer orders</p></DashboardShell>);
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Network unavailable");
@@ -131,7 +145,7 @@ describe("DashboardShell", () => {
     });
     mocks.apiRequest.mockResolvedValueOnce({ loggedOut: true });
 
-    render(
+    renderShell(
       <DashboardShell role="CUSTOMER" title="Orders">
         <p>Customer orders</p>
       </DashboardShell>,

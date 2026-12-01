@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -12,16 +13,28 @@ import type { Shop } from "@/lib/types";
 
 export default function RegisterShopPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
     if (!submitted) return;
-
-    const redirect = window.setTimeout(() => router.replace("/shop"), 1200);
-    return () => window.clearTimeout(redirect);
-  }, [router, submitted]);
+    let active = true;
+    const redirect = window.setTimeout(() => {
+      void (async () => {
+        await queryClient.invalidateQueries({
+          queryKey: ["auth", "me"],
+          refetchType: "active",
+        });
+        if (active) router.replace("/shop");
+      })();
+    }, 1200);
+    return () => {
+      active = false;
+      window.clearTimeout(redirect);
+    };
+  }, [queryClient, router, submitted]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
@@ -28,12 +29,12 @@ export function CustomerShops() {
           <Card key={shop.id}>
             <h2 className="font-semibold">{shop.name}</h2>
             <p className="mt-1 text-sm text-slate-600">{shop.address}</p>
-            <a
+            <Link
               href={`/customer/shops/${shop.id}`}
               className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
             >
               Browse catalogue
-            </a>
+            </Link>
           </Card>
         ))}
       </div>

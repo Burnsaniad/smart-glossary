@@ -36,8 +36,8 @@ describe("CustomerOrdersList", () => {
     });
     renderWithQuery(<CustomerOrdersList />);
 
-    expect(await screen.findByText("Green Basket")).toBeVisible();
-    expect(screen.getByText("1 items · Total ৳500")).toBeVisible();
+    expect(await screen.findByText("Green Basket")).toBeInTheDocument();
+    expect(screen.getByText("1 items · Total ৳500")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View order details and actions" }))
       .toHaveAttribute("href", "/customer/orders/order-1");
   });

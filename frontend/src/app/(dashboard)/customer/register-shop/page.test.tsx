@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import RegisterShopPage from "./page";
 
@@ -16,6 +17,18 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/api", () => ({
   apiRequest: mocks.apiRequest,
 }));
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+});
+
+function renderPage(children: ReactNode) {
+  return render(
+    <QueryClientProvider client={queryClient}>
+      {children}
+    </QueryClientProvider>,
+  );
+}
 
 vi.mock("@/components/dashboard-shell", () => ({
   DashboardShell: ({
@@ -54,7 +67,7 @@ describe("RegisterShopPage", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<RegisterShopPage />);
+    renderPage(<RegisterShopPage />);
     await fillRequiredFields(user);
     await user.type(screen.getByLabelText(/Phone/), "+880 1700-000000");
     await user.click(screen.getByRole("button", { name: "Submit for approval" }));
@@ -82,7 +95,7 @@ describe("RegisterShopPage", () => {
   it("omits an empty optional phone number", async () => {
     mocks.apiRequest.mockResolvedValue({});
     const user = userEvent.setup();
-    render(<RegisterShopPage />);
+    renderPage(<RegisterShopPage />);
     await fillRequiredFields(user);
     await user.click(screen.getByRole("button", { name: "Submit for approval" }));
 
@@ -98,7 +111,7 @@ describe("RegisterShopPage", () => {
 
   it("rejects whitespace-only required values without calling the API", async () => {
     const user = userEvent.setup();
-    render(<RegisterShopPage />);
+    renderPage(<RegisterShopPage />);
     await user.type(screen.getByLabelText("Shop name"), "  ");
     await user.type(screen.getByLabelText("Address"), "     ");
     await user.click(screen.getByRole("button", { name: "Submit for approval" }));
@@ -112,7 +125,7 @@ describe("RegisterShopPage", () => {
   it("shows API failures and allows the form to be retried", async () => {
     mocks.apiRequest.mockRejectedValueOnce(new Error("Registration is unavailable"));
     const user = userEvent.setup();
-    render(<RegisterShopPage />);
+    renderPage(<RegisterShopPage />);
     await fillRequiredFields(user);
     await user.click(screen.getByRole("button", { name: "Submit for approval" }));
 

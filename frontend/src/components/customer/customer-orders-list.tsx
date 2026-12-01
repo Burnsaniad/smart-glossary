@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
@@ -36,12 +37,12 @@ export function CustomerOrdersList() {
             <p className="mt-3 text-sm text-slate-600">
               {order.items.length} items · Total ৳{order.total}
             </p>
-            <a
+            <Link
               href={`/customer/orders/${order.id}`}
               className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold underline"
             >
               View order details and actions
-            </a>
+            </Link>
           </Card>
         ))}
       </div>

@@ -2,7 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useShopContext } from "./use-shop-context";
+import {
+  ShopContextProvider,
+  useShopContext,
+} from "./use-shop-context";
 
 const mocks = vi.hoisted(() => ({
   apiRequest: vi.fn(),
@@ -31,7 +34,7 @@ function createWrapper() {
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={queryClient}>
-        {children}
+        <ShopContextProvider>{children}</ShopContextProvider>
       </QueryClientProvider>
     );
   };

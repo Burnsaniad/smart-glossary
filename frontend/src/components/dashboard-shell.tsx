@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
+import { createContext, useContext, type ReactNode } from "react";
 import { dashboardForRole } from "@/lib/navigation";
 import type { UserRole } from "@/lib/types";
 import { useAuth } from "@/hooks/use-auth";
@@ -41,26 +42,102 @@ const navigation: Record<UserRole, { href: string; label: string }[]> = {
   ],
 };
 
+const PersistentDashboardContext = createContext(false);
+const routeTitle: Record<string, string> = {
+  "/profile": "Personal profile",
+  "/customer": "Approved shops",
+  "/customer/register-shop": "Register your shop",
+  "/customer/lists": "Grocery lists",
+  "/customer/budget": "Monthly budget",
+  "/customer/orders": "My orders",
+  "/customer/orders/[orderId]": "Order details",
+  "/customer/lists/[listId]": "Grocery list",
+  "/customer/shops": "Shop catalogue",
+  "/customer/notifications": "Notifications",
+  "/admin": "Shop approvals",
+  "/shop": "Shop dashboard",
+  "/shop/profile": "Shop profile",
+  "/shop/catalogue": "Catalogue",
+  "/shop/orders": "Shop orders",
+  "/shop/pickup": "Pickup verification",
+  "/shop/staff": "Staff management",
+};
+
+function dashboardRolesForPath(pathname: string): UserRole[] | null {
+  if (pathname === "/shop/profile" || pathname === "/shop/staff") {
+    return ["SHOP_OWNER"];
+  }
+  if (pathname.startsWith("/shop")) return ["SHOP_OWNER", "SHOP_STAFF"];
+  if (pathname.startsWith("/admin")) return ["ADMIN"];
+  if (pathname.startsWith("/customer")) return ["CUSTOMER"];
+  if (pathname === "/profile") {
+    return ["CUSTOMER", "SHOP_OWNER", "SHOP_STAFF", "ADMIN"];
+  }
+  return null;
+}
+
 export function DashboardShell({
   role,
   title,
   children,
 }: {
-  role: UserRole | UserRole[];
-  title: string;
+  role?: UserRole | UserRole[];
+  title?: string;
+  children: ReactNode;
+}) {
+  const isPersistentShell = useContext(PersistentDashboardContext);
+  if (isPersistentShell) return <>{children}</>;
+  return (
+    <PersistentDashboardShell role={role} title={title}>
+      {children}
+    </PersistentDashboardShell>
+  );
+}
+
+function PersistentDashboardShell({
+  role,
+  title,
+  children,
+}: {
+  role?: UserRole | UserRole[];
+  title?: string;
   children: ReactNode;
 }) {
   const { user, loading, error, retry } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
   const allowedRoles = useMemo(
-    () => (Array.isArray(role) ? role : [role]),
-    [role],
+    () =>
+      role
+        ? Array.isArray(role)
+          ? role
+          : [role]
+        : dashboardRolesForPath(pathname) ?? [],
+    [pathname, role],
   );
+  const resolvedTitle =
+    title ??
+    Object.entries(routeTitle)
+      .sort(([left], [right]) => right.length - left.length)
+      .find(([href]) => {
+        if (href === "/shop") return pathname === href;
+        if (href === "/customer/orders/[orderId]") {
+          return /^\/customer\/orders\/[^/]+$/.test(pathname);
+        }
+        if (href === "/customer/lists/[listId]") {
+          return /^\/customer\/lists\/[^/]+$/.test(pathname);
+        }
+        if (href === "/customer/shops") {
+          return /^\/customer\/shops\/[^/]+$/.test(pathname);
+        }
+        return pathname.startsWith(href);
+      })?.[1] ??
+    "Dashboard";
 
   useEffect(() => {
     if (!loading && !error) {
       if (!user) router.replace("/login");
-      else if (!allowedRoles.includes(user.role))
+      else if (allowedRoles.length > 0 && !allowedRoles.includes(user.role))
         router.replace(dashboardForRole(user.role));
     }
   }, [allowedRoles, error, loading, router, user]);
@@ -75,13 +152,14 @@ export function DashboardShell({
         </button>
       </div>
     );
-  if (!user || !allowedRoles.includes(user.role)) return null;
+  if (!user || (allowedRoles.length > 0 && !allowedRoles.includes(user.role))) return null;
 
   return (
-    <div className="app-backdrop min-h-screen">
+    <PersistentDashboardContext.Provider value={true}>
+      <div className="app-backdrop min-h-screen">
       <header className="sticky top-0 z-20 border-b border-emerald-100/80 bg-white/80 shadow-sm shadow-emerald-950/[0.035] backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-          <a
+          <Link
             href={navigation[user.role][0].href}
             className="group inline-flex items-center gap-2.5 font-bold tracking-tight text-slate-950"
           >
@@ -94,7 +172,7 @@ export function DashboardShell({
             <span>
               Smart <span className="text-emerald-700">Grocery</span>
             </span>
-          </a>
+          </Link>
           <DashboardLogoutButton />
         </div>
       </header>
@@ -107,13 +185,18 @@ export function DashboardShell({
             Workspace
           </p>
           {navigation[user.role].map((item) => (
-            <a
+            <Link
               key={item.href}
               href={item.href}
-              className="whitespace-nowrap rounded-xl border border-transparent px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-emerald-100 hover:bg-gradient-to-r hover:from-emerald-50 hover:to-teal-50 hover:text-emerald-900 md:min-h-11 md:flex md:items-center"
+              aria-current={pathname === item.href ? "page" : undefined}
+              className={`whitespace-nowrap rounded-xl border px-3 py-2 text-sm font-semibold transition md:min-h-11 md:flex md:items-center ${
+                pathname === item.href
+                  ? "border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-900"
+                  : "border-transparent text-slate-700 hover:border-emerald-100 hover:bg-gradient-to-r hover:from-emerald-50 hover:to-teal-50 hover:text-emerald-900"
+              }`}
             >
               {item.label}
-            </a>
+            </Link>
           ))}
         </nav>
         <main className="min-w-0">
@@ -123,12 +206,13 @@ export function DashboardShell({
               className="h-8 w-1.5 rounded-full bg-gradient-to-b from-emerald-500 via-teal-500 to-violet-400"
             />
             <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
-              {title}
+              {resolvedTitle}
             </h1>
           </div>
           {children}
         </main>
       </div>
-    </div>
+      </div>
+    </PersistentDashboardContext.Provider>
   );
 }

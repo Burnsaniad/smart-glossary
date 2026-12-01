@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -184,12 +185,12 @@ export function GroceryListManager() {
               {list.items.length} items · Estimate ৳{list.estimatedTotal}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <a
+              <Link
                 href={`/customer/lists/${list.id}`}
                 className="inline-flex min-h-11 items-center text-sm font-semibold underline"
               >
                 Manage and checkout
-              </a>
+              </Link>
               {editingListId !== list.id && (
                 <Button
                   type="button"

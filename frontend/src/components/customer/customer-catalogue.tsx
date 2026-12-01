@@ -65,6 +65,9 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
       {shop.isError && <ErrorState message={shop.error.message} />}
       {shop.data && (
         <Card className="mb-5">
+          <h1 className="text-xl font-bold text-slate-950">
+            {shop.data.shop.name}
+          </h1>
           <h2 className="font-semibold">Shop details</h2>
           <p className="mt-1 text-sm text-slate-600">
             {shop.data.shop.address}

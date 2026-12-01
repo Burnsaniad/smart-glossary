@@ -581,3 +581,23 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - [x] Added Next.js `loading.tsx` streaming fallbacks for dynamic grocery-list and shop-catalogue routes.
 - [x] Replaced dynamic Suspense text fallbacks with route-specific skeleton layouts.
 - [x] Preserved loading accessibility via `role="status"`, `aria-label`, and `aria-busy`.
+
+### Phase 5 Persistent Dashboard Layout (2026-12-01)
+- [x] Added a `(dashboard)` route-group layout for protected role dashboards.
+- [x] Preserved existing dashboard URLs because route-group directories do not affect URL paths.
+- [x] Moved dashboard pages beneath the shared layout segment.
+- [x] Kept `DashboardShell` persistent across dashboard route transitions.
+- [x] Replaced dashboard navigation anchors with `next/link`.
+- [x] Replaced customer dashboard/detail internal anchors with `next/link`.
+- [x] Added active navigation state based on the current pathname.
+- [x] Added persisted shop-selection state through `ShopContextProvider`.
+- [x] Preserved `/auth/me` TanStack Query session rehydration and role guards.
+- [x] Added logout cache invalidation for auth/session and shop-context queries.
+- [x] Added dashboard-only loading skeleton composition.
+- [x] Preserved direct URL access and browser back/forward behavior through App Router routes.
+- [x] `frontend: npm test` — 54/54 passed.
+- [x] `npm run type-check` passed.
+- [x] `npm run lint` passed.
+- [x] `npm run build` passed.
+- [x] Desktop Playwright suite — 19/19 passed before final Link-only consistency cleanup.
+- [x] `git diff --check` passed.

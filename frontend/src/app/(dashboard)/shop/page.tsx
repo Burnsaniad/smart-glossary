@@ -1,5 +1,6 @@
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Card } from "@/components/ui/card";
+import Link from "next/link";
 import { ShopDashboardContext } from "@/components/shop/shop-dashboard-context";
 
 export default function ShopDashboardPage() {
@@ -12,36 +13,36 @@ export default function ShopDashboardPage() {
           <p className="mt-2 text-sm text-slate-600">
             Manage categories and products.
           </p>
-          <a
+          <Link
             className="mt-4 inline-flex min-h-11 items-center font-semibold underline"
             href="/shop/catalogue"
           >
             Open catalogue
-          </a>
+          </Link>
         </Card>
         <Card>
           <h2 className="font-semibold">Orders</h2>
           <p className="mt-2 text-sm text-slate-600">
             Review and prepare incoming orders.
           </p>
-          <a
+          <Link
             className="mt-4 inline-flex min-h-11 items-center font-semibold underline"
             href="/shop/orders"
           >
             Open orders
-          </a>
+          </Link>
         </Card>
         <Card>
           <h2 className="font-semibold">Pickup</h2>
           <p className="mt-2 text-sm text-slate-600">
             Verify QR or use Order ID fallback.
           </p>
-          <a
+          <Link
             className="mt-4 inline-flex min-h-11 items-center font-semibold underline"
             href="/shop/pickup"
           >
             Verify pickup
-          </a>
+          </Link>
         </Card>
       </div>
     </DashboardShell>

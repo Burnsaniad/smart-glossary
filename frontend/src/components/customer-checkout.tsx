@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -106,7 +107,7 @@ export function CustomerCheckout({
       )}
       {place.data ? (
         <p className="mt-4 text-sm text-emerald-800" role="status">
-          Order placed for ৳{place.data.order.total}. <a className="font-semibold underline" href={`/customer/orders/${place.data.order.id}`}>View order</a>
+          Order placed for ৳{place.data.order.total}. <Link className="font-semibold underline" href={`/customer/orders/${place.data.order.id}`}>View order</Link>
         </p>
       ) : quote ? (
         <Button className="mt-4" disabled={isPending || disabled} onClick={() => place.mutate()}>
