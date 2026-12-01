@@ -536,3 +536,23 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - Authenticated initial data remains client-fetched through TanStack Query; server-side cookie forwarding was intentionally not introduced.
 - Browser FCP/LCP/CLS/TBT and route bundle-size deltas were not measured in this environment.
 - A browser console smoke test was not available in the verification tooling.
+
+### Phase 4A Customer Grocery Lists and Shop Browsing (2026-12-01)
+- [x] Converted `/customer/lists`, `/customer/lists/[listId]`, and `/customer/shops/[shopId]` route pages to Server Components.
+- [x] Extracted grocery-list create/rename/delete behavior into `GroceryListManager`.
+- [x] Extracted grocery-list item editing, removal, and checkout composition into `GroceryListDetails`.
+- [x] Extracted shop catalogue filtering, quantity selection, cart management, and checkout composition into `CustomerCatalogue`.
+- [x] Replaced dynamic `useParams` usage with App Router `params` props.
+- [x] Added Suspense boundaries around dynamic params for Cache Components prerendering.
+- [x] Added focused tests for grocery-list management, list-item operations, catalogue filtering, cart quantities, and empty states.
+- [x] `frontend: npm test` — 51/51 passed.
+- [x] `npm run type-check` passed.
+- [x] `npm run lint` passed.
+- [x] `npm run build` passed.
+- [x] `git diff --check` passed.
+- [x] Verified all three approved route pages contain no `"use client"` directive.
+
+### Phase 4A Remaining Issues
+- Existing authenticated data remains client-fetched through TanStack Query; no server-side cookie forwarding was introduced.
+- Browser FCP/LCP/CLS/TBT and route bundle-size deltas were not measured.
+- Browser console smoke testing was not available.
