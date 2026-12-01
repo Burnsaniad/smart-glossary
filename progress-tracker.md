@@ -519,3 +519,20 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - DashboardShell remains a Client Component because it performs browser-side session rehydration, role redirects, and navigation state.
 - Protected route pages can be server-rendered more fully only after the auth model is moved to server-readable cookie/session composition.
 - Browser FCP/LCP/CLS/TBT and bundle-size deltas were not measured in this environment.
+
+### Phase 3 Read-Only and Dashboard Route Refactoring (2026-12-01)
+- [x] Converted `/customer`, `/customer/orders`, `/customer/notifications`, `/admin`, and `/shop` route pages to Server Components.
+- [x] Extracted customer shop, order, notification, admin pending-shop, and shop-context interactive boundaries.
+- [x] Preserved DashboardShell composition and existing TanStack Query/API behavior.
+- [x] Added focused tests for shop discovery, order listing, notification reads, admin decisions, and shop-context rendering.
+- [x] `frontend: npm test` — 45/45 passed.
+- [x] `npm run type-check` passed.
+- [x] `npm run lint` passed.
+- [x] `npm run build` passed.
+- [x] `git diff --check` passed.
+- [x] Verified all five approved route pages contain no `"use client"` directive.
+
+### Phase 3 Remaining Issues
+- Authenticated initial data remains client-fetched through TanStack Query; server-side cookie forwarding was intentionally not introduced.
+- Browser FCP/LCP/CLS/TBT and route bundle-size deltas were not measured in this environment.
+- A browser console smoke test was not available in the verification tooling.

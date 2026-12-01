@@ -1,25 +1,10 @@
-"use client";
-
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { Card } from "@/components/ui/card";
-import { LoadingState, ErrorState } from "@/components/ui/status";
-import { apiRequest } from "@/lib/api";
-import type { Notification } from "@/lib/types";
+import { NotificationList } from "@/components/customer/notification-list";
 
 export default function CustomerNotificationsPage() {
-  const queryClient = useQueryClient();
-  const notifications = useQuery({ queryKey: ["notifications"], queryFn: () => apiRequest<{ notifications: Notification[] }>("/notifications") });
-  const read = useMutation({
-    mutationFn: (id: string) => apiRequest<{ notification: Notification }>(`/notifications/${id}/read`, { method: "PATCH" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
-  });
-  return <DashboardShell role="CUSTOMER" title="Notifications">
-    {notifications.isLoading && <LoadingState />}
-    {notifications.isError && <ErrorState message="Could not load notifications." />}
-    <div className="grid gap-3">{notifications.data?.notifications.map((item) => <Card key={item.id}>
-      <h2 className="font-semibold">{item.title}</h2><p className="mt-1 text-sm text-slate-600">{item.message}</p>
-      {item.status !== "READ" && <button onClick={() => read.mutate(item.id)} className="mt-3 min-h-11 text-sm font-semibold underline">Mark read</button>}
-    </Card>)}</div>
-  </DashboardShell>;
+  return (
+    <DashboardShell role="CUSTOMER" title="Notifications">
+      <NotificationList />
+    </DashboardShell>
+  );
 }
