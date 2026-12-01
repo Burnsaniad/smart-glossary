@@ -556,3 +556,28 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - Existing authenticated data remains client-fetched through TanStack Query; no server-side cookie forwarding was introduced.
 - Browser FCP/LCP/CLS/TBT and route bundle-size deltas were not measured.
 - Browser console smoke testing was not available.
+
+### Phase 4B Budget and Personal Profile (2026-12-01)
+- [x] Converted `/customer/budget` and `/profile` route pages to Server Components.
+- [x] Extracted month selection, budget retrieval, editing, validation, and mutation states into `BudgetEditor`.
+- [x] Extracted profile retrieval, read-only account display, editing, validation, and mutation states into `ProfileEditor`.
+- [x] Preserved DashboardShell composition and existing TanStack Query/API/cache behavior.
+- [x] Added budget editor tests and preserved existing profile test coverage.
+- [x] `frontend: npm test` — 54/54 passed.
+- [x] `npm run type-check` passed.
+- [x] `npm run lint` passed.
+- [x] `npm run build` passed.
+- [x] `git diff --check` passed.
+- [x] Verified both approved route pages contain no `"use client"` directive.
+
+### Phase 4B Remaining Issues
+- Authenticated budget/profile data remains client-fetched through TanStack Query.
+- No server-side cookie forwarding or new authentication architecture was introduced.
+- Browser FCP/LCP/CLS/TBT and route bundle-size deltas were not measured.
+
+### Streaming Skeleton Update (2026-12-01)
+- [x] Added a reusable Next.js skeleton primitive.
+- [x] Converted the shared loading fallback from text to animated skeletons.
+- [x] Added Next.js `loading.tsx` streaming fallbacks for dynamic grocery-list and shop-catalogue routes.
+- [x] Replaced dynamic Suspense text fallbacks with route-specific skeleton layouts.
+- [x] Preserved loading accessibility via `role="status"`, `aria-label`, and `aria-busy`.

@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { ErrorState, LoadingState } from "./status";
 
 describe("status components", () => {
-  it("announces loading state", () => {
+  it("provides an accessible skeleton loading state", () => {
     render(<LoadingState label="Loading shops" />);
-    expect(screen.getByRole("status")).toHaveTextContent("Loading shops");
+    expect(screen.getByRole("status")).toHaveAttribute("aria-label", "Loading shops");
   });
   it("announces errors with an alert", () => {
     render(<ErrorState message="Could not load data" />);

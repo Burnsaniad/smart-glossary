@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
 import type { CustomerOrder, Product } from "@/lib/types";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface CustomerQrState {
   qrPickup: { id: string; issuedAt: string; expiresAt: string; consumedAt: string | null; revokedAt: string | null; isActive: boolean } | null;
@@ -192,5 +193,17 @@ function CustomerOrderContent() {
 }
 
 export default function CustomerOrderPage() {
-  return <Suspense fallback={<LoadingState />}><CustomerOrderContent /></Suspense>;
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-5" aria-busy="true">
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-52 w-full" />
+          <Skeleton className="h-36 w-full" />
+        </div>
+      }
+    >
+      <CustomerOrderContent />
+    </Suspense>
+  );
 }
