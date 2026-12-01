@@ -502,3 +502,20 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - [x] Converted the shared `Card` component to a Server Component-compatible wrapper.
 - [x] Moved Framer Motion rendering into a small `CardMotion` client component while preserving the existing Card API and styling.
 - [x] Added focused LoginForm, RegisterForm, and Card tests.
+
+### Phase 2 DashboardShell Architecture Refactor (2026-12-01)
+- [x] Extracted logout state and `/auth/logout` handling into `DashboardLogoutButton`.
+- [x] Consolidated authentication rehydration through TanStack Query using the existing `["auth","me"]` query key.
+- [x] Removed shell-local logout state and memoized allowed roles for stable redirect effect dependencies.
+- [x] Preserved `DashboardShell` as the unavoidable client auth/role gate; server-rendered ReactNode children remain composed only after authorization.
+- [x] Added tests for unauthenticated redirects, authorized child composition, successful and failed logout, session deduplication, and shop-context selection.
+- [x] `frontend: npm test` — 36/36 passed.
+- [x] `npm run type-check` passed.
+- [x] `npm run lint` passed.
+- [x] `npm run build` passed.
+- [x] `git diff --check` passed.
+
+### Phase 2 Remaining Issues
+- DashboardShell remains a Client Component because it performs browser-side session rehydration, role redirects, and navigation state.
+- Protected route pages can be server-rendered more fully only after the auth model is moved to server-readable cookie/session composition.
+- Browser FCP/LCP/CLS/TBT and bundle-size deltas were not measured in this environment.

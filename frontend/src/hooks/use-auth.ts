@@ -1,42 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { apiRequest, ApiRequestError } from "@/lib/api";
 import type { User } from "@/lib/types";
 
 export function useAuth() {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    apiRequest<{ user: User }>("/auth/me")
-      .then((data) => {
-        if (active) setUser(data.user);
-      })
-      .catch((requestError: unknown) => {
-        if (!active) return;
-        if (requestError instanceof ApiRequestError && requestError.status === 401) {
-          setUser(null);
-          return;
+  const session = useQuery({
+    queryKey: ["auth", "me"],
+    retry: false,
+    queryFn: async () => {
+      try {
+        return await apiRequest<{ user: User }>("/auth/me");
+      } catch (requestError: unknown) {
+        if (
+          requestError instanceof ApiRequestError &&
+          requestError.status === 401
+        ) {
+          return { user: null };
         }
-        setError(requestError instanceof Error ? requestError.message : "Could not verify session.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [attempt]);
+        throw requestError;
+      }
+    },
+  });
 
-  function retry() {
-    setError(null);
-    setLoading(true);
-    setAttempt((value) => value + 1);
-  }
-
-  return { user, loading, error, retry };
+  return {
+    user: session.data?.user ?? null,
+    loading: session.isLoading,
+    error: session.isError
+      ? session.error instanceof Error
+        ? session.error.message
+        : "Could not verify session."
+      : null,
+    retry: () => void session.refetch(),
+  };
 }

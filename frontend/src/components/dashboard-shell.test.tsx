@@ -45,6 +45,47 @@ describe("DashboardShell", () => {
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 
+  it("redirects an unauthenticated user to login", async () => {
+    mocks.auth.mockReturnValue({
+      user: null,
+      loading: false,
+      error: null,
+      retry: vi.fn(),
+    });
+
+    render(
+      <DashboardShell role="CUSTOMER" title="Orders">
+        <p>Private customer content</p>
+      </DashboardShell>,
+    );
+
+    await waitFor(() =>
+      expect(mocks.replace).toHaveBeenCalledWith("/login"),
+    );
+    expect(screen.queryByText("Private customer content")).not.toBeInTheDocument();
+  });
+
+  it("composes server-like children only after authorization", () => {
+    mocks.auth.mockReturnValue({
+      user: { role: "ADMIN" },
+      loading: false,
+      error: null,
+      retry: vi.fn(),
+    });
+
+    render(
+      <DashboardShell role="ADMIN" title="Admin">
+        <article>
+          <h2>Server-rendered approval content</h2>
+        </article>
+      </DashboardShell>,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Server-rendered approval content" }),
+    ).toBeVisible();
+  });
+
   it("shows shop profile navigation only to owners", () => {
     mocks.auth.mockReturnValue({ user: { role: "SHOP_OWNER" }, loading: false, error: null, retry: vi.fn() });
     render(<DashboardShell role="SHOP_OWNER" title="Profile"><p>Owner profile</p></DashboardShell>);
@@ -79,5 +120,32 @@ describe("DashboardShell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Network unavailable");
     expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
+  });
+
+  it("logs out successfully and redirects to login", async () => {
+    mocks.auth.mockReturnValue({
+      user: { role: "CUSTOMER" },
+      loading: false,
+      error: null,
+      retry: vi.fn(),
+    });
+    mocks.apiRequest.mockResolvedValueOnce({ loggedOut: true });
+
+    render(
+      <DashboardShell role="CUSTOMER" title="Orders">
+        <p>Customer orders</p>
+      </DashboardShell>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    await waitFor(() =>
+      expect(mocks.apiRequest).toHaveBeenCalledWith("/auth/logout", {
+        method: "POST",
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.replace).toHaveBeenCalledWith("/login"),
+    );
   });
 });

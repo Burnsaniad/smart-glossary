@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import { apiRequest } from "@/lib/api";
 import { dashboardForRole } from "@/lib/navigation";
 import type { UserRole } from "@/lib/types";
 import { useAuth } from "@/hooks/use-auth";
 import { ErrorState, LoadingState } from "@/components/ui/status";
+import { DashboardLogoutButton } from "@/components/dashboard-logout-button";
 
 const navigation: Record<UserRole, { href: string; label: string }[]> = {
   CUSTOMER: [
@@ -52,8 +52,6 @@ export function DashboardShell({
 }) {
   const { user, loading, error, retry } = useAuth();
   const router = useRouter();
-  const [logoutPending, setLogoutPending] = useState(false);
-  const [logoutError, setLogoutError] = useState("");
   const allowedRoles = useMemo(
     () => (Array.isArray(role) ? role : [role]),
     [role],
@@ -79,25 +77,6 @@ export function DashboardShell({
     );
   if (!user || !allowedRoles.includes(user.role)) return null;
 
-  async function logout() {
-    setLogoutPending(true);
-    setLogoutError("");
-    try {
-      await apiRequest<{ loggedOut: boolean }>("/auth/logout", {
-        method: "POST",
-      });
-      router.replace("/login");
-    } catch (requestError) {
-      setLogoutError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Could not sign out.",
-      );
-    } finally {
-      setLogoutPending(false);
-    }
-  }
-
   return (
     <div className="app-backdrop min-h-screen">
       <header className="sticky top-0 z-20 border-b border-emerald-100/80 bg-white/80 shadow-sm shadow-emerald-950/[0.035] backdrop-blur-xl">
@@ -116,22 +95,8 @@ export function DashboardShell({
               Smart <span className="text-emerald-700">Grocery</span>
             </span>
           </a>
-          <button
-            onClick={() => void logout()}
-            disabled={logoutPending}
-            className="min-h-11 rounded-xl border border-emerald-100 bg-white/80 px-4 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-900 disabled:opacity-50"
-          >
-            {logoutPending ? "Signing out..." : "Sign out"}
-          </button>
+          <DashboardLogoutButton />
         </div>
-        {logoutError && (
-          <p
-            className="mx-auto max-w-6xl px-4 pb-3 text-sm text-red-700"
-            role="alert"
-          >
-            {logoutError}
-          </p>
-        )}
       </header>
       <div className="mx-auto grid max-w-7xl gap-5 px-4 py-6 sm:px-6 lg:gap-8 lg:py-8 md:grid-cols-[220px_1fr]">
         <nav
