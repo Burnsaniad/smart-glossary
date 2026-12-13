@@ -149,6 +149,17 @@ export async function listPendingShops() {
   });
 }
 
+export async function listAllShops() {
+  return getPrisma().shop.findMany({
+    orderBy: [{ createdAt: 'desc' }],
+    include: {
+      owner: {
+        select: { id: true, name: true, email: true },
+      },
+    },
+  });
+}
+
 export async function assignStaff(ownerId: string, shopId: string, input: AssignStaffInput) {
   const prisma = getPrisma();
   const shop = await prisma.shop.findUnique({

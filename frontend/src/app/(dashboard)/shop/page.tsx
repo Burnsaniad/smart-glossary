@@ -3,6 +3,8 @@ import { Card } from "@/components/ui/card";
 import Link from "next/link";
 import { ShopDashboardContext } from "@/components/shop/shop-dashboard-context";
 
+export const instant = false;
+
 export default function ShopDashboardPage() {
   return (
     <DashboardShell role={["SHOP_OWNER", "SHOP_STAFF"]} title="Shop dashboard">

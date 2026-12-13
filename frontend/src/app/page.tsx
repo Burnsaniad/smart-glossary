@@ -14,13 +14,13 @@ export default function Home() {
           <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald-200/80 bg-white/75 px-4 py-2 text-xs font-bold uppercase tracking-[0.17em] text-emerald-800 shadow-sm backdrop-blur">
             <span
               aria-hidden="true"
-              className="size-2 rounded-full bg-gradient-to-r from-lime-500 to-emerald-600"
+              className="size-2 rounded-full bg-linear-to-r from-lime-500 to-emerald-600"
             />
             Smart Grocery Planner
           </div>
           <h1 className="max-w-3xl text-4xl font-extrabold leading-[1.08] tracking-tight text-slate-950 sm:text-5xl md:text-6xl lg:text-7xl">
             Plan groceries and collect pre-orders with{" "}
-            <span className="bg-gradient-to-r from-emerald-700 via-teal-600 to-violet-600 bg-clip-text pb-2 text-transparent">
+            <span className="bg-linear-to-r from-emerald-700 via-teal-600 to-violet-600 bg-clip-text pb-2 text-transparent">
               less waiting.
             </span>
           </h1>
@@ -30,7 +30,7 @@ export default function Home() {
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <a
-              className="inline-flex min-h-12 items-center rounded-xl bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-600 px-6 py-3 font-semibold text-white shadow-lg shadow-emerald-900/20 transition hover:-translate-y-0.5 hover:from-emerald-800 hover:to-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              className="inline-flex min-h-12 items-center rounded-xl bg-linear-to-r from-emerald-700 via-emerald-600 to-teal-600 px-6 py-3 font-semibold text-white shadow-lg shadow-emerald-900/20 transition hover:-translate-y-0.5 hover:from-emerald-800 hover:to-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
               href="/login"
             >
               Sign in

@@ -418,6 +418,14 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - [x] Added Profile navigation for all four roles. The page uses existing responsive dashboard layout, API client, TanStack Query, and shared UI components.
 - [x] No Prisma schema changes; password changes, email changes, verification, and avatars remain out of scope.
 - [x] Verified: backend `npm test` (89/89), `npm run type-check`, `npm run lint`, and `npm run build`; frontend `npm test` (25/25), `npm run type-check`, `npm run lint`, and `npm run build`. Frontend component tests cover profile display/edit/validation/API failure and Profile navigation for all four roles.
+
+### Admin Registered-Shops Dashboard (2026-12-13)
+- [x] Added admin-only `GET /api/v1/admin/shops` to list every registered shop with owner name/email and registration status.
+- [x] Added the `/admin` dashboard view for registered shops, including pending, approved, rejected, and suspended status.
+- [x] Preserved the existing pending-shop approve/reject workflow below the registered-shops list.
+- [x] Added focused backend and frontend tests for registered-shop listing.
+- [x] No Prisma schema or migration changes were required.
+- [x] Verified: backend shop tests (10/10), backend type-check/lint/build, frontend admin component tests (4/4), frontend type-check/lint/build, and `git diff --check`.
 - [x] Backend tests use mocked persistence; no database-mutating operations or live database verification were performed.
 
 ---
@@ -560,6 +568,7 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 ### Phase 4B Budget and Personal Profile (2026-12-01)
 - [x] Converted `/customer/budget` and `/profile` route pages to Server Components.
 - [x] Extracted month selection, budget retrieval, editing, validation, and mutation states into `BudgetEditor`.
+- [x] Refined the monthly budget editor layout, responsive field sizing, and input styling without changing budget behavior.
 - [x] Extracted profile retrieval, read-only account display, editing, validation, and mutation states into `ProfileEditor`.
 - [x] Preserved DashboardShell composition and existing TanStack Query/API/cache behavior.
 - [x] Added budget editor tests and preserved existing profile test coverage.
@@ -600,4 +609,20 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - [x] `npm run lint` passed.
 - [x] `npm run build` passed.
 - [x] Desktop Playwright suite — 19/19 passed before final Link-only consistency cleanup.
+- [x] `git diff --check` passed.
+
+### Customer Dashboard UI Polish (2026-12-13)
+- [x] Improved profile information hierarchy and responsive edit form without changing profile behavior.
+- [x] Refined shop registration form layout and restored shared input styling without changing submission behavior.
+- [x] Improved grocery-list creation, empty state, list summaries, and responsive list actions without changing list workflows.
+- [x] Profile, shop registration, and grocery-list targeted tests — 11/11 passed.
+- [x] Frontend lint, type-check, and production build passed.
+- [x] `git diff --check` passed.
+
+### Shop Catalogue UI Polish (2026-12-13)
+- [x] Refined shop selection, category management, product creation, and product inventory layouts for owner and staff views.
+- [x] Preserved owner-only category, price, and availability controls.
+- [x] Styled the shared shop selector consistently with the catalogue controls.
+- [x] Shop context tests — 2/2 passed.
+- [x] Frontend lint, type-check, and production build passed.
 - [x] `git diff --check` passed.

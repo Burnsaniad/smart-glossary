@@ -78,29 +78,43 @@ export default function RegisterShopPage() {
 
   return (
     <DashboardShell role="CUSTOMER" title="Register your shop">
-      <Card>
-        <p className="mb-5 text-sm leading-6 text-slate-600">
-          Submit your shop details for admin approval. You can manage the shop
-          after your application is submitted.
-        </p>
-        {error && <ErrorState message={error} />}
+      <Card className="p-5 sm:p-7 lg:p-8">
+        <div className="mb-7 border-b border-emerald-100 pb-6">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">
+            Shop application
+          </p>
+          <h2 className="mt-2 text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">
+            Tell us about your shop
+          </h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+            Submit your shop details for admin approval. You can manage the
+            shop after your application is submitted.
+          </p>
+        </div>
+        {error && (
+          <div className="mb-5">
+            <ErrorState message={error} />
+          </div>
+        )}
         {submitted ? (
           <p
-            className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900"
+            className="max-w-3xl rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-sm leading-6 text-emerald-900"
             role="status"
           >
             Your shop has been submitted for admin approval. Redirecting to the
             Shop Owner dashboard…
           </p>
         ) : (
-          <form className="space-y-4" onSubmit={submit}>
+          <form
+            className="grid max-w-3xl gap-5 sm:grid-cols-2"
+            onSubmit={submit}
+          >
             <label
-              className="block text-sm font-medium text-slate-800"
+              className="grid gap-2 text-sm font-semibold text-slate-700"
               htmlFor="shop-name"
             >
-              Shop name
+              <span>Shop name</span>
               <Input
-                className="mt-2 w-full"
                 id="shop-name"
                 name="name"
                 autoComplete="organization"
@@ -111,12 +125,28 @@ export default function RegisterShopPage() {
               />
             </label>
             <label
-              className="block text-sm font-medium text-slate-800"
+              className="grid gap-2 text-sm font-semibold text-slate-700"
+              htmlFor="shop-phone"
+            >
+              <span>
+                Phone{" "}
+                <span className="font-normal text-slate-500">(optional)</span>
+              </span>
+              <Input
+                id="shop-phone"
+                name="phone"
+                type="tel"
+                autoComplete="tel"
+                maxLength={30}
+                disabled={pending}
+              />
+            </label>
+            <label
+              className="grid gap-2 text-sm font-semibold text-slate-700 sm:col-span-2"
               htmlFor="shop-address"
             >
-              Address
+              <span>Address</span>
               <Input
-                className="mt-2 w-full"
                 id="shop-address"
                 name="address"
                 autoComplete="street-address"
@@ -126,24 +156,15 @@ export default function RegisterShopPage() {
                 disabled={pending}
               />
             </label>
-            <label
-              className="block text-sm font-medium text-slate-800"
-              htmlFor="shop-phone"
-            >
-              Phone <span className="font-normal text-slate-500">(optional)</span>
-              <Input
-                className="mt-2 w-full"
-                id="shop-phone"
-                name="phone"
-                type="tel"
-                autoComplete="tel"
-                maxLength={30}
+            <div className="sm:col-span-2">
+              <Button
+                className="w-full sm:w-auto"
+                type="submit"
                 disabled={pending}
-              />
-            </label>
-            <Button className="w-full sm:w-auto" type="submit" disabled={pending}>
-              {pending ? "Submitting…" : "Submit for approval"}
-            </Button>
+              >
+                {pending ? "Submitting…" : "Submit for approval"}
+              </Button>
+            </div>
           </form>
         )}
       </Card>

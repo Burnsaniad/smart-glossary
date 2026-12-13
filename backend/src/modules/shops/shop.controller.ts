@@ -7,6 +7,7 @@ import {
   assignStaff,
   getShop,
   listApprovedShops,
+  listAllShops,
   listMyShops,
   listPendingShops,
   listStaff,
@@ -75,6 +76,15 @@ export async function update(req: Request, res: Response, next: NextFunction): P
 export async function pending(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const shops = await listPendingShops();
+    res.status(200).json(successResponse({ shops }));
+  } catch (error: unknown) {
+    next(error);
+  }
+}
+
+export async function listAll(_req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const shops = await listAllShops();
     res.status(200).json(successResponse({ shops }));
   } catch (error: unknown) {
     next(error);

@@ -4,6 +4,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors.j
 import {
   approveShop,
   assignStaff,
+  listAllShops,
   listMyShops,
   registerShop,
   rejectShop,
@@ -128,6 +129,32 @@ describe('shop management', () => {
     await expect(listMyShops('staff-1', UserRole.SHOP_STAFF)).resolves.toEqual([
       { id: 'shop-2', ownerId: 'owner-2', status: ShopStatus.APPROVED },
     ]);
+  });
+
+  it('lists every registered shop with owner details for the admin dashboard', async () => {
+    const registeredShops = [
+      {
+        id: 'shop-1',
+        status: ShopStatus.APPROVED,
+        owner: { id: 'owner-1', name: 'Sam Owner', email: 'sam@example.com' },
+      },
+      {
+        id: 'shop-2',
+        status: ShopStatus.PENDING,
+        owner: { id: 'owner-2', name: 'Pat Owner', email: 'pat@example.com' },
+      },
+    ];
+    mocks.shopFindMany.mockResolvedValue(registeredShops);
+
+    await expect(listAllShops()).resolves.toEqual(registeredShops);
+    expect(mocks.shopFindMany).toHaveBeenCalledWith({
+      orderBy: [{ createdAt: 'desc' }],
+      include: {
+        owner: {
+          select: { id: true, name: true, email: true },
+        },
+      },
+    });
   });
 
   it('assigns an active customer as staff and sets the staff role', async () => {

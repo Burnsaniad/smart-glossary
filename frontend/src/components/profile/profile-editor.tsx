@@ -70,60 +70,74 @@ export function ProfileEditor() {
         <ErrorState message={profile.error.message} />
       )}
       {profile.data?.user && (
-        <Card>
-          <div className="mb-6 grid gap-4 sm:grid-cols-2">
-            <div>
-              <p className="text-sm font-medium text-slate-600">Email</p>
-              <p className="mt-1 break-words font-semibold text-slate-950">
+        <Card className="p-5 sm:p-7 lg:p-8">
+          <div className="mb-7 border-b border-emerald-100 pb-6">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">
+              Account
+            </p>
+            <h2 className="mt-2 text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">
+              Personal information
+            </h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+              Review your account details and update your name or phone number.
+            </p>
+          </div>
+
+          <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="rounded-xl border border-slate-200/80 bg-white/75 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Email
+              </p>
+              <p className="mt-2 break-words font-semibold text-slate-950">
                 {profile.data.user.email}
               </p>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs leading-5 text-slate-500">
                 Email cannot be changed here.
               </p>
             </div>
-            <div>
-              <p className="text-sm font-medium text-slate-600">Role</p>
-              <p className="mt-1 font-semibold text-slate-950">
+            <div className="rounded-xl border border-slate-200/80 bg-white/75 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Role
+              </p>
+              <p className="mt-2 font-semibold text-slate-950">
                 {profile.data.user.role.replaceAll("_", " ")}
               </p>
             </div>
-            <div>
-              <p className="text-sm font-medium text-slate-600">
+            <div className="rounded-xl border border-slate-200/80 bg-white/75 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Account status
               </p>
-              <p className="mt-1 font-semibold text-slate-950">
+              <p className="mt-2 font-semibold text-slate-950">
                 {profile.data.user.status}
               </p>
             </div>
           </div>
 
-          {validationError && (
-            <ErrorState message={validationError} />
-          )}
-          {update.isError && (
-            <ErrorState message={update.error.message} />
-          )}
-          {update.isSuccess && (
-            <p
-              className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"
-              role="status"
-            >
-              Profile updated.
-            </p>
-          )}
-
           <form
             key={`${profile.data.user.id}-${profile.data.user.name}-${profile.data.user.phone ?? ""}`}
-            className="space-y-4"
+            className="grid gap-5 sm:grid-cols-2"
             onSubmit={submit}
           >
+            <div className="space-y-3 sm:col-span-2">
+              {validationError && <ErrorState message={validationError} />}
+              {update.isError && (
+                <ErrorState message={update.error.message} />
+              )}
+              {update.isSuccess && (
+                <p
+                  className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"
+                  role="status"
+                >
+                  Profile updated.
+                </p>
+              )}
+            </div>
             <label
-              className="block text-sm font-medium text-slate-800"
+              className="grid gap-2 text-sm font-semibold text-slate-700"
               htmlFor="profile-name"
             >
-              Name
+              <span>Name</span>
               <Input
-                className="mt-2"
                 id="profile-name"
                 name="name"
                 autoComplete="name"
@@ -135,12 +149,11 @@ export function ProfileEditor() {
               />
             </label>
             <label
-              className="block text-sm font-medium text-slate-800"
+              className="grid gap-2 text-sm font-semibold text-slate-700"
               htmlFor="profile-phone"
             >
-              Phone number
+              <span>Phone number</span>
               <Input
-                className="mt-2"
                 id="profile-phone"
                 name="phone"
                 type="tel"
@@ -150,12 +163,18 @@ export function ProfileEditor() {
                 disabled={update.isPending}
               />
             </label>
-            <Button
-              type="submit"
-              disabled={update.isPending || profile.isFetching}
-            >
-              {update.isPending ? "Saving…" : "Save profile"}
-            </Button>
+            <div className="flex flex-col gap-3 border-t border-emerald-100 pt-5 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-slate-500">
+                Email, role, and account status are managed separately.
+              </p>
+              <Button
+                className="w-full sm:w-auto"
+                type="submit"
+                disabled={update.isPending || profile.isFetching}
+              >
+                {update.isPending ? "Saving…" : "Save profile"}
+              </Button>
+            </div>
           </form>
         </Card>
       )}

@@ -16,6 +16,9 @@ export interface Shop {
   phone?: string | null;
   status: string;
   ownerId: string;
+  createdAt?: string;
+  approvedAt?: string | null;
+  owner?: { id: string; name: string; email: string };
 }
 
 export interface Product {

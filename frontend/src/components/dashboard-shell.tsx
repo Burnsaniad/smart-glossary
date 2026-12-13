@@ -54,7 +54,7 @@ const routeTitle: Record<string, string> = {
   "/customer/lists/[listId]": "Grocery list",
   "/customer/shops": "Shop catalogue",
   "/customer/notifications": "Notifications",
-  "/admin": "Shop approvals",
+  "/admin": "Registered shops",
   "/shop": "Shop dashboard",
   "/shop/profile": "Shop profile",
   "/shop/catalogue": "Catalogue",

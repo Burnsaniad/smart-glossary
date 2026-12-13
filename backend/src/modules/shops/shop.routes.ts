@@ -6,6 +6,7 @@ import {
   approve,
   get,
   list,
+  listAll,
   mine,
   pending,
   register,
@@ -47,6 +48,12 @@ adminShopRouter.get(
   requireAuthentication(),
   requireRoles(UserRole.ADMIN),
   pending,
+);
+adminShopRouter.get(
+  '/shops',
+  requireAuthentication(),
+  requireRoles(UserRole.ADMIN),
+  listAll,
 );
 adminShopRouter.patch(
   '/shops/:shopId/approve',
