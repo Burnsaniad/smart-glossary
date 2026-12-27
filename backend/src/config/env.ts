@@ -42,6 +42,11 @@ const envSchema = z
     /* Email */
     RESEND_API_KEY: z.string().optional(),
     RESEND_FROM_EMAIL: z.string().default('Smart Grocery Planner <onboarding@resend.dev>'),
+
+    /* Cloudinary is optional until a product image upload is requested. */
+    CLOUDINARY_URL: z.string().default(''),
+    CLOUDINARY_API_KEY: z.string().default(''),
+    CLOUDINARY_API_SECRET: z.string().default(''),
   })
   .superRefine((config, context) => {
     if (config.NODE_ENV !== 'production') return;

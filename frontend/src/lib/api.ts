@@ -1,4 +1,5 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
 
 export interface ApiResponse<T> {
   success: true;
@@ -7,7 +8,11 @@ export interface ApiResponse<T> {
 
 export interface ApiError {
   success: false;
-  error: { message: string; code?: string; issues?: { path: string; message: string }[] };
+  error: {
+    message: string;
+    code?: string;
+    issues?: { path: string; message: string }[];
+  };
 }
 
 export class ApiRequestError extends Error {
@@ -51,16 +56,21 @@ export async function apiRequest<T>(
 ): Promise<T> {
   let response: Response;
   try {
+    const headers = new Headers(init.headers);
+    if (
+      !(typeof FormData !== "undefined" && init.body instanceof FormData) &&
+      !headers.has("Content-Type")
+    ) {
+      headers.set("Content-Type", "application/json");
+    }
     response = await fetch(`${API_URL}${path}`, {
       ...init,
       credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-        ...init.headers,
-      },
+      headers,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Network request failed";
+    const message =
+      error instanceof Error ? error.message : "Network request failed";
     throw new ApiRequestError(message, 0);
   }
 
@@ -71,19 +81,35 @@ export async function apiRequest<T>(
       body = JSON.parse(responseText) as unknown;
     } catch {
       if (!response.ok) {
-        throw new ApiRequestError(`Request failed (${response.status})`, response.status);
+        throw new ApiRequestError(
+          `Request failed (${response.status})`,
+          response.status,
+        );
       }
-      throw new ApiRequestError("The server returned an invalid response", response.status);
+      throw new ApiRequestError(
+        "The server returned an invalid response",
+        response.status,
+      );
     }
   }
   if (!response.ok) {
     if (isApiError(body)) {
-      throw new ApiRequestError(body.error.message, response.status, body.error.code);
+      throw new ApiRequestError(
+        body.error.message,
+        response.status,
+        body.error.code,
+      );
     }
-    throw new ApiRequestError(`Request failed (${response.status})`, response.status);
+    throw new ApiRequestError(
+      `Request failed (${response.status})`,
+      response.status,
+    );
   }
   if (!isApiSuccess<T>(body)) {
-    throw new ApiRequestError("The server returned an invalid response", response.status);
+    throw new ApiRequestError(
+      "The server returned an invalid response",
+      response.status,
+    );
   }
   return body.data;
 }

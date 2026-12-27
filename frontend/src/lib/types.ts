@@ -30,6 +30,7 @@ export interface Product {
   isAvailable: boolean;
   categoryId: string;
   shopId: string;
+  imageUrl?: string | null;
 }
 
 export interface OrderItem {

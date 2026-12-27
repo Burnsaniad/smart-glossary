@@ -1,5 +1,6 @@
 import { ShopStatus, UserRole } from '../../generated/prisma/index.js';
 import { getPrisma } from '../../lib/db.js';
+import { deleteProductImage, uploadProductImage } from '../../config/cloudinary.js';
 import {
   ConflictError,
   ForbiddenError,
@@ -12,6 +13,22 @@ import type {
   UpdateCategoryInput,
   UpdateProductInput,
 } from './catalogue.schemas.js';
+
+type ProductImageFile = Pick<Express.Multer.File, 'buffer' | 'mimetype'>;
+
+async function removeImageAfterFailure(publicId: string): Promise<void> {
+  try {
+    await deleteProductImage(publicId);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`[catalogue] Failed to clean up Cloudinary image: ${message}\n`);
+  }
+}
+
+async function removeReplacedImage(publicId: string | null): Promise<void> {
+  if (!publicId) return;
+  await removeImageAfterFailure(publicId);
+}
 
 async function requireShopForCustomer(shopId: string) {
   const shop = await getPrisma().shop.findFirst({
@@ -124,7 +141,11 @@ export async function deleteCategory(shopId: string, categoryId: string) {
   }
 }
 
-export async function createProduct(shopId: string, input: CreateProductInput) {
+export async function createProduct(
+  shopId: string,
+  input: CreateProductInput,
+  image?: ProductImageFile,
+) {
   const prisma = getPrisma();
   const category = await prisma.category.findFirst({
     where: { id: input.categoryId, shopId },
@@ -132,6 +153,8 @@ export async function createProduct(shopId: string, input: CreateProductInput) {
   if (!category) {
     throw new UnprocessableEntityError('Category must belong to this shop');
   }
+
+  const uploadedImage = image ? await uploadProductImage(image.buffer, image.mimetype) : undefined;
 
   try {
     return await prisma.product.create({
@@ -143,9 +166,14 @@ export async function createProduct(shopId: string, input: CreateProductInput) {
         price: input.price,
         unit: input.unit,
         ...(input.isAvailable !== undefined && { isAvailable: input.isAvailable }),
+        ...(uploadedImage && {
+          imageUrl: uploadedImage.url,
+          imagePublicId: uploadedImage.publicId,
+        }),
       },
     });
   } catch (error: unknown) {
+    if (uploadedImage) await removeImageAfterFailure(uploadedImage.publicId);
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
       throw new ConflictError('A product with this name already exists in the shop');
     }
@@ -166,6 +194,7 @@ export async function updateProduct(
   productId: string,
   role: UserRole,
   input: UpdateProductInput,
+  image?: ProductImageFile,
 ) {
   if (
     role !== UserRole.SHOP_OWNER &&
@@ -191,8 +220,11 @@ export async function updateProduct(
     }
   }
 
+  const uploadedImage = image ? await uploadProductImage(image.buffer, image.mimetype) : undefined;
+
+  let updatedProduct;
   try {
-    return await prisma.product.update({
+    updatedProduct = await prisma.product.update({
       where: { id: productId },
       data: {
         ...(input.categoryId !== undefined && { categoryId: input.categoryId }),
@@ -201,14 +233,22 @@ export async function updateProduct(
         ...(input.price !== undefined && { price: input.price }),
         ...(input.unit !== undefined && { unit: input.unit }),
         ...(input.isAvailable !== undefined && { isAvailable: input.isAvailable }),
+        ...(uploadedImage && {
+          imageUrl: uploadedImage.url,
+          imagePublicId: uploadedImage.publicId,
+        }),
       },
     });
   } catch (error: unknown) {
+    if (uploadedImage) await removeImageAfterFailure(uploadedImage.publicId);
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
       throw new ConflictError('A product with this name already exists in the shop');
     }
     throw error;
   }
+
+  if (uploadedImage) await removeReplacedImage(product.imagePublicId);
+  return updatedProduct;
 }
 
 export async function deleteProduct(shopId: string, productId: string) {
@@ -230,4 +270,6 @@ export async function deleteProduct(shopId: string, productId: string) {
     }
     throw error;
   }
+
+  await removeReplacedImage(product.imagePublicId);
 }

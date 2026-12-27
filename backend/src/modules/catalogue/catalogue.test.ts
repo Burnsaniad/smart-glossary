@@ -4,6 +4,7 @@ import { ForbiddenError, NotFoundError, UnprocessableEntityError } from '../../l
 import {
   createCategory,
   createProduct,
+  deleteProduct,
   getPublicProduct,
   updateProduct,
 } from './catalogue.service.js';
@@ -17,6 +18,14 @@ const mocks = vi.hoisted(() => ({
   productFindMany: vi.fn(),
   productCreate: vi.fn(),
   productUpdate: vi.fn(),
+  productDelete: vi.fn(),
+  uploadProductImage: vi.fn(),
+  deleteProductImage: vi.fn(),
+}));
+
+vi.mock('../../config/cloudinary.js', () => ({
+  uploadProductImage: mocks.uploadProductImage,
+  deleteProductImage: mocks.deleteProductImage,
 }));
 
 vi.mock('../../lib/db.js', () => ({
@@ -32,6 +41,7 @@ vi.mock('../../lib/db.js', () => ({
       findMany: mocks.productFindMany,
       create: mocks.productCreate,
       update: mocks.productUpdate,
+      delete: mocks.productDelete,
     },
   }),
 }));
@@ -39,6 +49,7 @@ vi.mock('../../lib/db.js', () => ({
 describe('catalogue management', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.deleteProductImage.mockResolvedValue(undefined);
   });
 
   it('creates a category for a shop', async () => {
@@ -51,6 +62,76 @@ describe('catalogue management', () => {
     await expect(
       createCategory('shop-1', { name: 'Fruit', description: 'Fresh fruit' }),
     ).resolves.toMatchObject({ id: 'category-1' });
+  });
+
+  it('replaces an image only after the database update succeeds', async () => {
+    mocks.productFindFirst.mockResolvedValue({
+      id: 'product-1',
+      shopId: 'shop-1',
+      imagePublicId: 'products/old',
+    });
+    mocks.uploadProductImage.mockResolvedValue({
+      url: 'https://image.test/new.png',
+      publicId: 'products/new',
+    });
+    mocks.productUpdate.mockResolvedValue({
+      id: 'product-1',
+      imageUrl: 'https://image.test/new.png',
+      imagePublicId: 'products/new',
+    });
+
+    await expect(
+      updateProduct(
+        'shop-1',
+        'product-1',
+        UserRole.SHOP_STAFF,
+        {},
+        { buffer: Buffer.from('image'), mimetype: 'image/png' },
+      ),
+    ).resolves.toMatchObject({ imageUrl: 'https://image.test/new.png' });
+    const updateOrder = mocks.productUpdate.mock.invocationCallOrder[0] ?? Infinity;
+    const deleteOrder = mocks.deleteProductImage.mock.invocationCallOrder[0] ?? -Infinity;
+    expect(updateOrder).toBeLessThan(deleteOrder);
+    expect(mocks.deleteProductImage).toHaveBeenCalledWith('products/old');
+  });
+
+  it('cleans up the replacement image and preserves the current image on update failure', async () => {
+    mocks.productFindFirst.mockResolvedValue({
+      id: 'product-1',
+      shopId: 'shop-1',
+      imagePublicId: 'products/old',
+    });
+    mocks.uploadProductImage.mockResolvedValue({
+      url: 'https://image.test/new.png',
+      publicId: 'products/new',
+    });
+    mocks.productUpdate.mockRejectedValue(new Error('database persistence failed'));
+
+    await expect(
+      updateProduct(
+        'shop-1',
+        'product-1',
+        UserRole.SHOP_STAFF,
+        {},
+        { buffer: Buffer.from('image'), mimetype: 'image/png' },
+      ),
+    ).rejects.toThrow('database persistence failed');
+    expect(mocks.deleteProductImage).toHaveBeenCalledWith('products/new');
+    expect(mocks.deleteProductImage).not.toHaveBeenCalledWith('products/old');
+  });
+
+  it('deletes the associated Cloudinary image after deleting the product', async () => {
+    mocks.productFindFirst.mockResolvedValue({
+      id: 'product-1',
+      shopId: 'shop-1',
+      imagePublicId: 'products/apple',
+    });
+    mocks.productDelete.mockResolvedValue({ id: 'product-1' });
+
+    await deleteProduct('shop-1', 'product-1');
+
+    expect(mocks.productDelete).toHaveBeenCalledWith({ where: { id: 'product-1' } });
+    expect(mocks.deleteProductImage).toHaveBeenCalledWith('products/apple');
   });
 
   it('rejects a product category from another shop', async () => {
@@ -85,6 +166,66 @@ describe('catalogue management', () => {
         unit: 'kg',
       }),
     ).resolves.toMatchObject({ name: 'Apple' });
+    expect(mocks.uploadProductImage).not.toHaveBeenCalled();
+  });
+
+  it('creates and stores a Cloudinary image for a product', async () => {
+    mocks.categoryFindFirst.mockResolvedValue({ id: 'category-1', shopId: 'shop-1' });
+    mocks.uploadProductImage.mockResolvedValue({
+      url: 'https://res.cloudinary.com/demo/image/upload/apple.png',
+      publicId: 'products/apple',
+    });
+    mocks.productCreate.mockResolvedValue({
+      id: 'product-1',
+      imageUrl: 'https://res.cloudinary.com/demo/image/upload/apple.png',
+      imagePublicId: 'products/apple',
+    });
+    const image = { buffer: Buffer.from('image'), mimetype: 'image/png' };
+
+    await expect(
+      createProduct(
+        'shop-1',
+        { categoryId: 'category-1', name: 'Apple', price: '2.50', unit: 'kg' },
+        image,
+      ),
+    ).resolves.toMatchObject({
+      imageUrl: 'https://res.cloudinary.com/demo/image/upload/apple.png',
+      imagePublicId: 'products/apple',
+    });
+    expect(mocks.uploadProductImage).toHaveBeenCalledWith(image.buffer, image.mimetype);
+  });
+
+  it('does not persist a product when the Cloudinary upload fails', async () => {
+    mocks.categoryFindFirst.mockResolvedValue({ id: 'category-1', shopId: 'shop-1' });
+    mocks.uploadProductImage.mockRejectedValue(new Error('Cloudinary upload failed'));
+
+    await expect(
+      createProduct(
+        'shop-1',
+        { categoryId: 'category-1', name: 'Apple', price: '2.50', unit: 'kg' },
+        { buffer: Buffer.from('image'), mimetype: 'image/png' },
+      ),
+    ).rejects.toThrow('Cloudinary upload failed');
+    expect(mocks.productCreate).not.toHaveBeenCalled();
+  });
+
+  it('cleans up an uploaded image when product persistence fails', async () => {
+    const image = { buffer: Buffer.from('image'), mimetype: 'image/png' };
+    mocks.categoryFindFirst.mockResolvedValue({ id: 'category-1', shopId: 'shop-1' });
+    mocks.uploadProductImage.mockResolvedValue({
+      url: 'https://image.test/new.png',
+      publicId: 'new',
+    });
+    mocks.productCreate.mockRejectedValue(new Error('database persistence failed'));
+
+    await expect(
+      createProduct(
+        'shop-1',
+        { categoryId: 'category-1', name: 'Apple', price: '2.50', unit: 'kg' },
+        image,
+      ),
+    ).rejects.toThrow('database persistence failed');
+    expect(mocks.deleteProductImage).toHaveBeenCalledWith('new');
   });
 
   it('allows only owners to change price or availability', async () => {

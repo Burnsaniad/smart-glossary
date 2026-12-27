@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuthentication, requireRoles, requireShopAccess } from '../auth/auth.middleware.js';
 import { UserRole } from '../../generated/prisma/index.js';
+import { productImageUpload, validateProductImage } from '../../middlewares/productImageUpload.js';
 import {
   addCategory,
   addProduct,
@@ -62,6 +63,8 @@ catalogueRouter.post(
   requireAuthentication(),
   requireRoles(UserRole.SHOP_OWNER),
   requireShopAccess(),
+  productImageUpload,
+  validateProductImage,
   addProduct,
 );
 catalogueRouter.patch(
@@ -69,6 +72,8 @@ catalogueRouter.patch(
   requireAuthentication(),
   requireRoles(UserRole.SHOP_OWNER, UserRole.SHOP_STAFF),
   requireShopAccess(),
+  productImageUpload,
+  validateProductImage,
   editProduct,
 );
 catalogueRouter.delete(

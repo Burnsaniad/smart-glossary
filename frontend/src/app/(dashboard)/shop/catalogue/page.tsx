@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShopContext } from "@/hooks/use-shop-context";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -11,6 +11,10 @@ import { Input } from "@/components/ui/input";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
 import type { Product } from "@/lib/types";
+import {
+  ProductImageInput,
+  validateProductImage,
+} from "@/components/shop/product-image-input";
 
 interface Category {
   id: string;
@@ -19,19 +23,44 @@ interface Category {
 }
 
 export default function ShopCataloguePage() {
-  const { user, shops, shopId, setShopId, isLoading: shopsLoading, isError: shopsError, error: shopsQueryError, retry } = useShopContext();
-  const [categoryNames, setCategoryNames] = useState<Record<string, string>>({});
+  const {
+    user,
+    shops,
+    shopId,
+    setShopId,
+    isLoading: shopsLoading,
+    isError: shopsError,
+    error: shopsQueryError,
+    retry,
+  } = useShopContext();
+  const [categoryNames, setCategoryNames] = useState<Record<string, string>>(
+    {},
+  );
+  const [newProductImage, setNewProductImage] = useState<File | null>(null);
+  const [newProductImageError, setNewProductImageError] = useState<string>();
+  const [productImages, setProductImages] = useState<
+    Record<string, File | null>
+  >({});
+  const [productImageErrors, setProductImageErrors] = useState<
+    Record<string, string>
+  >({});
+  const [productNotice, setProductNotice] = useState<string>();
+  const productFormRef = useRef<HTMLFormElement>(null);
   const queryClient = useQueryClient();
   const queryKey = ["manageProducts", shopId];
   const products = useQuery({
     queryKey,
     enabled: Boolean(shopId),
-    queryFn: () => apiRequest<{ products: Product[] }>(`/shops/${shopId}/manage/products`),
+    queryFn: () =>
+      apiRequest<{ products: Product[] }>(`/shops/${shopId}/manage/products`),
   });
   const categories = useQuery({
     queryKey: ["manageCategories", shopId],
     enabled: Boolean(shopId),
-    queryFn: () => apiRequest<{ categories: Category[] }>(`/shops/${shopId}/manage/categories`),
+    queryFn: () =>
+      apiRequest<{ categories: Category[] }>(
+        `/shops/${shopId}/manage/categories`,
+      ),
   });
   const refresh = async () => {
     await Promise.all([
@@ -41,46 +70,86 @@ export default function ShopCataloguePage() {
   };
   const addCategory = useMutation({
     mutationFn: (input: { name: string; description?: string }) =>
-      apiRequest(`/shops/${shopId}/categories`, { method: "POST", body: JSON.stringify(input) }),
+      apiRequest(`/shops/${shopId}/categories`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
     onSuccess: refresh,
   });
   const editCategory = useMutation({
     mutationFn: ({ categoryId, name }: { categoryId: string; name: string }) =>
-      apiRequest(`/shops/${shopId}/categories/${categoryId}`, { method: "PATCH", body: JSON.stringify({ name }) }),
-    onSuccess: refresh,
-  });
-  const removeCategory = useMutation({
-    mutationFn: (categoryId: string) => apiRequest(`/shops/${shopId}/categories/${categoryId}`, { method: "DELETE" }),
-    onSuccess: refresh,
-  });
-  const addProduct = useMutation({
-    mutationFn: (input: { categoryId: string; name: string; description?: string; price: string; unit: string }) =>
-      apiRequest(`/shops/${shopId}/products`, { method: "POST", body: JSON.stringify(input) }),
-    onSuccess: refresh,
-  });
-  const editProduct = useMutation({
-    mutationFn: ({ product, name, price, isAvailable }: { product: Product; name: string; price?: string; isAvailable?: boolean }) =>
-      apiRequest(`/shops/${shopId}/products/${product.id}`, {
+      apiRequest(`/shops/${shopId}/categories/${categoryId}`, {
         method: "PATCH",
-        body: JSON.stringify({ name, ...(price !== undefined ? { price } : {}), ...(isAvailable !== undefined ? { isAvailable } : {}) }),
+        body: JSON.stringify({ name }),
       }),
     onSuccess: refresh,
   });
+  const removeCategory = useMutation({
+    mutationFn: (categoryId: string) =>
+      apiRequest(`/shops/${shopId}/categories/${categoryId}`, {
+        method: "DELETE",
+      }),
+    onSuccess: refresh,
+  });
+  const addProduct = useMutation({
+    mutationFn: (body: FormData) =>
+      apiRequest(`/shops/${shopId}/products`, { method: "POST", body }),
+    onSuccess: async () => {
+      productFormRef.current?.reset();
+      setNewProductImage(null);
+      setNewProductImageError(undefined);
+      setProductNotice("Product added successfully.");
+      await refresh();
+    },
+  });
+  const editProduct = useMutation({
+    mutationFn: ({ product, body }: { product: Product; body: FormData }) =>
+      apiRequest(`/shops/${shopId}/products/${product.id}`, {
+        method: "PATCH",
+        body,
+      }),
+    onSuccess: async (_data, variables) => {
+      setProductImages((current) => ({
+        ...current,
+        [variables.product.id]: null,
+      }));
+      setProductImageErrors((current) => {
+        const next = { ...current };
+        delete next[variables.product.id];
+        return next;
+      });
+      setProductNotice("Product updated successfully.");
+      await refresh();
+    },
+  });
   const removeProduct = useMutation({
-    mutationFn: (productId: string) => apiRequest(`/shops/${shopId}/products/${productId}`, { method: "DELETE" }),
+    mutationFn: (productId: string) =>
+      apiRequest(`/shops/${shopId}/products/${productId}`, {
+        method: "DELETE",
+      }),
     onSuccess: refresh,
   });
   function submitProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (newProductImageError) return;
     const form = new FormData(event.currentTarget);
-    addProduct.mutate({
-      categoryId: String(form.get("categoryId")),
-      name: String(form.get("name")),
-      description: String(form.get("description") || "") || undefined,
-      price: String(form.get("price")),
-      unit: String(form.get("unit")),
-    });
-    event.currentTarget.reset();
+    const body = new FormData();
+    for (const [key, value] of form.entries()) {
+      if (typeof value === "string" && value.trim()) body.append(key, value);
+    }
+    if (newProductImage) body.append("image", newProductImage);
+    setProductNotice(undefined);
+    addProduct.mutate(body);
+  }
+
+  function selectProductImage(
+    file: File | null,
+    onChange: (selected: File | null) => void,
+    onError: (message: string | undefined) => void,
+  ) {
+    const error = file ? validateProductImage(file) : undefined;
+    onError(error);
+    onChange(error ? null : file);
   }
 
   function submitCategory(event: FormEvent<HTMLFormElement>) {
@@ -127,8 +196,8 @@ export default function ShopCataloguePage() {
                 isLoading={shopsLoading}
                 error={
                   shopsError
-                    ? shopsQueryError?.message ??
-                      "Could not load shop access."
+                    ? (shopsQueryError?.message ??
+                      "Could not load shop access.")
                     : undefined
                 }
                 onRetry={retry}
@@ -139,9 +208,7 @@ export default function ShopCataloguePage() {
 
         {(mutationError || products.isError || categories.isError) && (
           <div className="space-y-3">
-            {mutationError && (
-              <ErrorState message={mutationError.message} />
-            )}
+            {mutationError && <ErrorState message={mutationError.message} />}
             {products.isError && (
               <ErrorState message={products.error.message} />
             )}
@@ -149,6 +216,14 @@ export default function ShopCataloguePage() {
               <ErrorState message={categories.error.message} />
             )}
           </div>
+        )}
+        {productNotice && (
+          <p
+            className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
+            role="status"
+          >
+            {productNotice}
+          </p>
         )}
 
         {isShopOwner && shopId && (
@@ -200,9 +275,7 @@ export default function ShopCataloguePage() {
                       <label className="grid min-w-0 flex-1 gap-2 text-sm font-semibold text-slate-700">
                         <span>Category name</span>
                         <Input
-                          value={
-                            categoryNames[category.id] ?? category.name
-                          }
+                          value={categoryNames[category.id] ?? category.name}
                           onChange={(event) =>
                             setCategoryNames((current) => ({
                               ...current,
@@ -218,16 +291,14 @@ export default function ShopCataloguePage() {
                           disabled={
                             editCategory.isPending ||
                             !(
-                              categoryNames[category.id] ??
-                              category.name
+                              categoryNames[category.id] ?? category.name
                             ).trim()
                           }
                           onClick={() =>
                             editCategory.mutate({
                               categoryId: category.id,
                               name: (
-                                categoryNames[category.id] ??
-                                category.name
+                                categoryNames[category.id] ?? category.name
                               ).trim(),
                             })
                           }
@@ -238,9 +309,7 @@ export default function ShopCataloguePage() {
                           type="button"
                           variant="danger"
                           disabled={removeCategory.isPending}
-                          onClick={() =>
-                            removeCategory.mutate(category.id)
-                          }
+                          onClick={() => removeCategory.mutate(category.id)}
                         >
                           Delete
                         </Button>
@@ -267,8 +336,9 @@ export default function ShopCataloguePage() {
               </p>
             </div>
             <form
+              ref={productFormRef}
               onSubmit={submitProduct}
-              className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+              className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3"
             >
               <label className="grid gap-2 text-sm font-semibold text-slate-700">
                 <span>Category</span>
@@ -305,22 +375,34 @@ export default function ShopCataloguePage() {
               </label>
               <label className="grid gap-2 text-sm font-semibold text-slate-700">
                 <span>Unit</span>
-                <Input
-                  name="unit"
-                  placeholder="each, kg, litre..."
-                  required
-                />
+                <Input name="unit" placeholder="each, kg, litre..." required />
               </label>
+              <ProductImageInput
+                id="new-product-image"
+                file={newProductImage}
+                error={newProductImageError}
+                disabled={addProduct.isPending}
+                onFileChange={(file) =>
+                  selectProductImage(
+                    file,
+                    setNewProductImage,
+                    setNewProductImageError,
+                  )
+                }
+              />
               <div className="flex items-end">
                 <Button
                   className="w-full"
                   type="submit"
                   disabled={
                     addProduct.isPending ||
+                    Boolean(newProductImageError) ||
                     !categories.data?.categories.length
                   }
                 >
-                  {addProduct.isPending ? "Creating..." : "Create product"}
+                  {addProduct.isPending
+                    ? "Uploading product..."
+                    : "Create product"}
                 </Button>
               </div>
             </form>
@@ -369,25 +451,54 @@ export default function ShopCataloguePage() {
           )}
           <div className="grid gap-4 xl:grid-cols-2">
             {products.data?.products.map((product) => (
-              <Card
-                key={product.id}
-                className="p-5 sm:p-6"
-              >
+              <Card key={product.id} className="p-5 sm:p-6">
                 {isShopOwner ? (
                   <form
                     onSubmit={(event) => {
                       event.preventDefault();
                       const form = new FormData(event.currentTarget);
+                      const body = new FormData();
+                      for (const [key, value] of form.entries()) {
+                        if (typeof value === "string" && value.trim()) {
+                          body.append(key, value);
+                        }
+                      }
+                      body.set(
+                        "isAvailable",
+                        form.get("isAvailable") === "on" ? "true" : "false",
+                      );
+                      const selectedImage = productImages[product.id];
+                      if (selectedImage) body.append("image", selectedImage);
+                      setProductNotice(undefined);
                       editProduct.mutate({
                         product,
-                        name: String(form.get("name")),
-                        price: String(form.get("price")),
-                        isAvailable:
-                          form.get("isAvailable") === "on",
+                        body,
                       });
                     }}
                     className="grid gap-4"
                   >
+                    <ProductImageInput
+                      id={`product-image-${product.id}`}
+                      file={productImages[product.id] ?? null}
+                      currentImageUrl={product.imageUrl}
+                      error={productImageErrors[product.id]}
+                      disabled={editProduct.isPending}
+                      onFileChange={(file) =>
+                        selectProductImage(
+                          file,
+                          (selected) =>
+                            setProductImages((current) => ({
+                              ...current,
+                              [product.id]: selected,
+                            })),
+                          (message) =>
+                            setProductImageErrors((current) => ({
+                              ...current,
+                              [product.id]: message ?? "",
+                            })),
+                        )
+                      }
+                    />
                     <div>
                       <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">
                         Manage product
@@ -437,7 +548,10 @@ export default function ShopCataloguePage() {
                       <Button
                         className="w-full sm:w-auto"
                         type="submit"
-                        disabled={editProduct.isPending}
+                        disabled={
+                          editProduct.isPending ||
+                          Boolean(productImageErrors[product.id])
+                        }
                       >
                         {editProduct.isPending ? "Saving..." : "Save changes"}
                       </Button>
@@ -455,32 +569,81 @@ export default function ShopCataloguePage() {
                     </div>
                   </form>
                 ) : (
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0">
-                      <h3 className="break-words text-lg font-bold tracking-tight text-slate-950">
-                        {product.name}
-                      </h3>
-                      {product.description && (
-                        <p className="mt-1 text-sm leading-6 text-slate-600">
-                          {product.description}
+                  <div className="grid gap-4">
+                    <ProductImageInput
+                      id={`product-image-${product.id}`}
+                      file={productImages[product.id] ?? null}
+                      currentImageUrl={product.imageUrl}
+                      error={productImageErrors[product.id]}
+                      disabled={editProduct.isPending}
+                      onFileChange={(file) =>
+                        selectProductImage(
+                          file,
+                          (selected) =>
+                            setProductImages((current) => ({
+                              ...current,
+                              [product.id]: selected,
+                            })),
+                          (message) =>
+                            setProductImageErrors((current) => ({
+                              ...current,
+                              [product.id]: message ?? "",
+                            })),
+                        )
+                      }
+                    />
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0">
+                        <h3 className="break-words text-lg font-bold tracking-tight text-slate-950">
+                          {product.name}
+                        </h3>
+                        {product.description && (
+                          <p className="mt-1 text-sm leading-6 text-slate-600">
+                            {product.description}
+                          </p>
+                        )}
+                        <p className="mt-4 text-xl font-bold text-slate-950">
+                          ৳{product.price}
+                          <span className="ml-1 text-sm font-medium text-slate-500">
+                            / {product.unit}
+                          </span>
                         </p>
-                      )}
-                      <p className="mt-4 text-xl font-bold text-slate-950">
-                        ৳{product.price}
-                        <span className="ml-1 text-sm font-medium text-slate-500">
-                          / {product.unit}
-                        </span>
-                      </p>
+                      </div>
+                      <span
+                        className={`inline-flex w-fit shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
+                          product.isAvailable
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {product.isAvailable ? "Available" : "Unavailable"}
+                      </span>
                     </div>
-                    <span
-                      className={`inline-flex w-fit shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
-                        product.isAvailable
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-slate-100 text-slate-600"
-                      }`}
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const selectedImage = productImages[product.id];
+                        if (!selectedImage || productImageErrors[product.id])
+                          return;
+                        const body = new FormData();
+                        body.append("image", selectedImage);
+                        setProductNotice(undefined);
+                        editProduct.mutate({ product, body });
+                      }}
                     >
-                      {product.isAvailable ? "Available" : "Unavailable"}
-                    </span>
+                      <Button
+                        type="submit"
+                        disabled={
+                          editProduct.isPending ||
+                          !productImages[product.id] ||
+                          Boolean(productImageErrors[product.id])
+                        }
+                      >
+                        {editProduct.isPending
+                          ? "Uploading image..."
+                          : "Save image"}
+                      </Button>
+                    </form>
                   </div>
                 )}
               </Card>

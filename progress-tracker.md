@@ -626,3 +626,20 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - [x] Shop context tests — 2/2 passed.
 - [x] Frontend lint, type-check, and production build passed.
 - [x] `git diff --check` passed.
+
+### Product Image Upload with Cloudinary and Multer (2026-12-22)
+- [x] Added single-image JPEG/PNG/WebP uploads using Multer memory storage, 2 MB validation, content-signature checks, and lazily configured Cloudinary operations.
+- [x] Added product image preview, validation, removal/replacement before submission, multipart create/edit requests, pending/duplicate-submit protection, notices, catalogue display, and no-image placeholders.
+- [x] Added nullable `Product.imageUrl` and `Product.imagePublicId` fields and a non-destructive migration. The Prisma client was regenerated and the schema validated.
+- [x] Preserved shop scoping and role checks. Owner creation and owner/staff product image replacement remain behind the existing authorization middleware.
+- [x] Added cleanup of newly uploaded images on database persistence failure, deletion of replaced images after persistence, and product-deletion cleanup. Cleanup failures are logged server-side.
+- [x] Cloudinary variables are present and empty in `backend/.env.example` and the ignored local `backend/.env`; no credentials are committed or sent to the frontend.
+- [x] Backend verification: `npm test` (104/104), `npm run type-check`, `npm run lint`, `npm run build`, `npx prisma validate`, and Prettier checks for all changed backend TypeScript files passed.
+- [x] Frontend verification: `npm test` (62/62), `npm run type-check`, `npm run lint`, and `npm run build` passed.
+- [ ] Full backend `npm run format:check` still reports formatting issues in untouched `src/modules/auth/auth.controller.ts` and `src/modules/shops/shop.routes.ts`; changed backend files pass the targeted formatting check. Those unrelated files were left unchanged.
+- [ ] Live Cloudinary/browser upload verification remains pending until valid Cloudinary credentials are configured. Automated tests mock Cloudinary and do not require external uploads.
+- [x] Applied `20261222000000_product_images` to the configured hosted Neon database on 2026-12-27 after explicit project-owner authorization. The migration only adds two nullable product-image columns.
+- [x] Follow-up UI fix: top-align the Add Product grid so the price and unit inputs do not stretch to the image-picker height.
+- [x] Follow-up error handling: map Prisma missing-table/column errors to a safe 503 message explaining that migrations are pending, instead of exposing Prisma internals.
+- [x] Confirmed all six migrations are applied with `prisma migrate status`; backend catalogue/schema-error tests (14/14) and customer catalogue tests (2/2) pass after the migration.
+- [x] Follow-up verification: catalogue page tests (3/3), error-handler test (1/1), backend/frontend type-check, lint, and production builds passed.

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CustomerCheckout } from "@/components/customer-checkout";
@@ -22,15 +23,12 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
   const shop = useQuery({
     queryKey: ["shop", shopId],
-    queryFn: () =>
-      apiRequest<{ shop: Shop }>(`/shops/${shopId}`),
+    queryFn: () => apiRequest<{ shop: Shop }>(`/shops/${shopId}`),
   });
   const categories = useQuery({
     queryKey: ["categories", shopId],
     queryFn: () =>
-      apiRequest<{ categories: Category[] }>(
-        `/shops/${shopId}/categories`,
-      ),
+      apiRequest<{ categories: Category[] }>(`/shops/${shopId}/categories`),
   });
   const products = useQuery({
     queryKey: ["products", shopId],
@@ -39,13 +37,13 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
         products: (Product & { category?: { name: string } })[];
       }>(`/shops/${shopId}/products`),
   });
-  const cartItems = Object.entries(cart).map(
-    ([productId, quantity]) => ({ productId, quantity }),
-  );
+  const cartItems = Object.entries(cart).map(([productId, quantity]) => ({
+    productId,
+    quantity,
+  }));
   const visibleProducts = products.data?.products.filter(
     (product) =>
-      !selectedCategoryId ||
-      product.categoryId === selectedCategoryId,
+      !selectedCategoryId || product.categoryId === selectedCategoryId,
   );
 
   function addToCart(product: Product) {
@@ -79,12 +77,8 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
           )}
         </Card>
       )}
-      {categories.isLoading && (
-        <LoadingState label="Loading categories..." />
-      )}
-      {categories.isError && (
-        <ErrorState message={categories.error.message} />
-      )}
+      {categories.isLoading && <LoadingState label="Loading categories..." />}
+      {categories.isError && <ErrorState message={categories.error.message} />}
       {categories.data && categories.data.categories.length > 0 && (
         <label className="mb-5 block max-w-sm text-sm font-medium text-slate-800">
           Filter by category
@@ -92,9 +86,7 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
             className="mt-2 min-h-11 w-full rounded-xl border border-emerald-200 bg-white px-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
             aria-label="Filter by category"
             value={selectedCategoryId}
-            onChange={(event) =>
-              setSelectedCategoryId(event.target.value)
-            }
+            onChange={(event) => setSelectedCategoryId(event.target.value)}
           >
             <option value="">All categories</option>
             {categories.data.categories.map((category) => (
@@ -106,9 +98,7 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
         </label>
       )}
       {products.isLoading && <LoadingState />}
-      {products.isError && (
-        <ErrorState message={products.error.message} />
-      )}
+      {products.isError && <ErrorState message={products.error.message} />}
       {products.data?.products.length === 0 && (
         <p className="text-sm text-slate-600">
           No available products in this catalogue.
@@ -123,6 +113,23 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
       <div className="grid gap-4 md:grid-cols-2">
         {visibleProducts?.map((product) => (
           <Card key={product.id}>
+            {product.imageUrl ? (
+              <Image
+                src={product.imageUrl}
+                alt={product.name}
+                width={640}
+                height={360}
+                unoptimized
+                className="mb-4 h-44 w-full rounded-xl object-cover"
+              />
+            ) : (
+              <div
+                className="mb-4 flex h-44 items-center justify-center rounded-xl bg-emerald-50 text-sm font-medium text-slate-500"
+                aria-label={`No image for ${product.name}`}
+              >
+                No product image
+              </div>
+            )}
             {product.category?.name && (
               <p className="text-xs font-medium uppercase text-slate-500">
                 {product.category.name}

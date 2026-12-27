@@ -51,16 +51,16 @@ export const createProductSchema = z.object({
   isAvailable: z.boolean().optional(),
 });
 
-export const updateProductSchema = z
-  .object({
-    categoryId: z.string().trim().min(1).optional(),
-    name: z.string().trim().min(1).max(150).optional(),
-    description: z.string().trim().max(1000).nullable().optional(),
-    price: priceSchema.optional(),
-    unit: z.string().trim().min(1).max(30).optional(),
-    isAvailable: z.boolean().optional(),
-  })
-  .refine((value) => Object.keys(value).length > 0, 'At least one product field is required');
+export const updateProductSchema = z.object({
+  categoryId: z.string().trim().min(1).optional(),
+  name: z.string().trim().min(1).max(150).optional(),
+  description: z.string().trim().max(1000).nullable().optional(),
+  price: priceSchema.optional(),
+  unit: z.string().trim().min(1).max(30).optional(),
+  isAvailable: z
+    .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+    .optional(),
+});
 
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;

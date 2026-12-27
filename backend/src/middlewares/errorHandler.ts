@@ -12,6 +12,16 @@ import { AppError } from '../lib/errors.js';
 import { errorResponse } from '../lib/response.js';
 import { env } from '../config/env.js';
 
+function hasPrismaCode(error: unknown, codes: string[]): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    codes.includes(error.code)
+  );
+}
+
 export function errorHandler(
   err: unknown,
   _req: Request,
@@ -25,6 +35,19 @@ export function errorHandler(
       message: issue.message,
     }));
     res.status(422).json(errorResponse('Validation failed', { code: 'VALIDATION_ERROR', issues }));
+    return;
+  }
+
+  if (hasPrismaCode(err, ['P2021', 'P2022'])) {
+    process.stderr.write('[error] Database schema is missing a required table or column.\n');
+    res
+      .status(503)
+      .json(
+        errorResponse(
+          'The database schema is out of date. Apply pending migrations, then refresh the page.',
+          { code: 'DATABASE_SCHEMA_OUT_OF_DATE' },
+        ),
+      );
     return;
   }
 

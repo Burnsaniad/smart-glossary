@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { successResponse } from '../../lib/response.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
+import { UnprocessableEntityError } from '../../lib/errors.js';
 import {
   createCategorySchema,
   createProductSchema,
@@ -123,7 +124,11 @@ export async function removeCategory(
 
 export async function addProduct(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const product = await createProduct(pathId(req, 'shopId'), createProductSchema.parse(req.body));
+    const product = await createProduct(
+      pathId(req, 'shopId'),
+      createProductSchema.parse(req.body),
+      req.file,
+    );
     res.status(201).json(successResponse({ product }));
   } catch (error: unknown) {
     next(error);
@@ -142,11 +147,16 @@ export async function shopProducts(req: Request, res: Response, next: NextFuncti
 export async function editProduct(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const user = authUser(res);
+    const input = updateProductSchema.parse(req.body);
+    if (Object.keys(input).length === 0 && !req.file) {
+      throw new UnprocessableEntityError('Provide product fields or a replacement image.');
+    }
     const product = await updateProduct(
       pathId(req, 'shopId'),
       pathId(req, 'productId'),
       user.role,
-      updateProductSchema.parse(req.body),
+      input,
+      req.file,
     );
     res.status(200).json(successResponse({ product }));
   } catch (error: unknown) {

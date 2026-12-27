@@ -8,8 +8,16 @@ import { CustomerCatalogue } from "./customer-catalogue";
 const mocks = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 
 vi.mock("@/lib/api", () => ({ apiRequest: mocks.apiRequest }));
+vi.mock("next/image", () => ({
+  default: ({ alt, src }: { alt: string; src: string }) => (
+    <div role="img" aria-label={alt} data-src={src} />
+  ),
+}));
 vi.mock("@/components/dashboard-shell", () => ({
-  DashboardShell: ({ children, title }: {
+  DashboardShell: ({
+    children,
+    title,
+  }: {
     children: ReactNode;
     title: string;
   }) => (
@@ -28,9 +36,7 @@ function renderWithQuery(children: ReactNode) {
     defaultOptions: { queries: { retry: false } },
   });
   return render(
-    <QueryClientProvider client={queryClient}>
-      {children}
-    </QueryClientProvider>,
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
   );
 }
 
@@ -43,11 +49,11 @@ describe("CustomerCatalogue", () => {
       if (path === "/shops/shop-1") {
         return {
           shop: {
-          id: "shop-1",
-          name: "Green Basket",
-          address: "14 Market Road",
-          status: "APPROVED",
-          ownerId: "owner-1",
+            id: "shop-1",
+            name: "Green Basket",
+            address: "14 Market Road",
+            status: "APPROVED",
+            ownerId: "owner-1",
           },
         };
       }
@@ -58,17 +64,20 @@ describe("CustomerCatalogue", () => {
       }
       if (path === "/shops/shop-1/products") {
         return {
-          products: [{
-            id: "product-1",
-            name: "Rice",
-            description: "Long grain rice",
-            price: "150",
-            unit: "kg",
-            isAvailable: true,
-            categoryId: "category-1",
-            shopId: "shop-1",
-            category: { name: "Staples" },
-          }],
+          products: [
+            {
+              id: "product-1",
+              name: "Rice",
+              description: "Long grain rice",
+              price: "150",
+              unit: "kg",
+              isAvailable: true,
+              categoryId: "category-1",
+              shopId: "shop-1",
+              imageUrl: "https://images.test/rice.png",
+              category: { name: "Staples" },
+            },
+          ],
         };
       }
       return {};
@@ -78,6 +87,10 @@ describe("CustomerCatalogue", () => {
     renderWithQuery(<CustomerCatalogue shopId="shop-1" />);
 
     await screen.findByText("Rice");
+    expect(screen.getByRole("img", { name: "Rice" })).toHaveAttribute(
+      "data-src",
+      "https://images.test/rice.png",
+    );
     await user.selectOptions(
       screen.getByLabelText("Filter by category"),
       "category-1",
@@ -89,5 +102,45 @@ describe("CustomerCatalogue", () => {
 
     expect(await screen.findByText(/Rice · Quantity 3/)).toBeVisible();
     expect(screen.getByText("Checkout cart")).toBeVisible();
+  });
+
+  it("shows a placeholder when a product has no image", async () => {
+    mocks.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/shops/shop-1") {
+        return {
+          shop: {
+            id: "shop-1",
+            name: "Green Basket",
+            address: "14 Market Road",
+            status: "APPROVED",
+            ownerId: "owner-1",
+          },
+        };
+      }
+      if (path === "/shops/shop-1/products") {
+        return {
+          products: [
+            {
+              id: "product-1",
+              name: "Rice",
+              price: "150",
+              unit: "kg",
+              isAvailable: true,
+              categoryId: "category-1",
+              shopId: "shop-1",
+            },
+          ],
+        };
+      }
+      if (path === "/shops/shop-1/categories") return { categories: [] };
+      return {};
+    });
+
+    renderWithQuery(<CustomerCatalogue shopId="shop-1" />);
+
+    expect(await screen.findByLabelText("No image for Rice")).toHaveAttribute(
+      "aria-label",
+      "No image for Rice",
+    );
   });
 });
