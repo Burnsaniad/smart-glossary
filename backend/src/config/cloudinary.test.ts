@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   env: {
     CLOUDINARY_URL: '',
+    CLOUDINARY_CLOUD_NAME: '',
     CLOUDINARY_API_KEY: '',
     CLOUDINARY_API_SECRET: '',
   },
@@ -24,6 +25,7 @@ import { deleteProductImage, uploadProductImage } from './cloudinary.js';
 describe('Cloudinary product image configuration', () => {
   beforeEach(() => {
     mocks.env.CLOUDINARY_URL = '';
+    mocks.env.CLOUDINARY_CLOUD_NAME = '';
     mocks.env.CLOUDINARY_API_KEY = '';
     mocks.env.CLOUDINARY_API_SECRET = '';
     vi.clearAllMocks();
@@ -35,6 +37,27 @@ describe('Cloudinary product image configuration', () => {
     );
     expect(mocks.configure).not.toHaveBeenCalled();
     expect(mocks.upload).not.toHaveBeenCalled();
+  });
+
+  it('configures Cloudinary from separate account credentials', async () => {
+    mocks.env.CLOUDINARY_CLOUD_NAME = 'demo-cloud';
+    mocks.env.CLOUDINARY_API_KEY = 'api-key';
+    mocks.env.CLOUDINARY_API_SECRET = 'api-secret';
+    mocks.upload.mockResolvedValue({
+      secure_url: 'https://res.cloudinary.com/demo-cloud/image/upload/item.png',
+      public_id: 'smart-grocery/products/item',
+    });
+
+    await expect(uploadProductImage(Buffer.from('image'), 'image/png')).resolves.toEqual({
+      url: 'https://res.cloudinary.com/demo-cloud/image/upload/item.png',
+      publicId: 'smart-grocery/products/item',
+    });
+    expect(mocks.configure).toHaveBeenCalledWith({
+      cloud_name: 'demo-cloud',
+      api_key: 'api-key',
+      api_secret: 'api-secret',
+      secure: true,
+    });
   });
 
   it('configures Cloudinary and returns the hosted image details', async () => {

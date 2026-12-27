@@ -45,6 +45,7 @@ const envSchema = z
 
     /* Cloudinary is optional until a product image upload is requested. */
     CLOUDINARY_URL: z.string().default(''),
+    CLOUDINARY_CLOUD_NAME: z.string().default(''),
     CLOUDINARY_API_KEY: z.string().default(''),
     CLOUDINARY_API_SECRET: z.string().default(''),
   })

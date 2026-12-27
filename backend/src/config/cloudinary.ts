@@ -7,9 +7,20 @@ export interface CloudinaryImage {
 }
 
 async function configureCloudinary() {
+  if (env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET) {
+    const { v2: cloudinary } = await import('cloudinary');
+    cloudinary.config({
+      cloud_name: env.CLOUDINARY_CLOUD_NAME,
+      api_key: env.CLOUDINARY_API_KEY,
+      api_secret: env.CLOUDINARY_API_SECRET,
+      secure: true,
+    });
+    return cloudinary;
+  }
+
   if (!env.CLOUDINARY_URL) {
     throw new ServiceUnavailableError(
-      'Product image uploads are unavailable. Configure CLOUDINARY_URL in the backend environment.',
+      'Product image uploads are unavailable. Configure CLOUDINARY_URL or CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in the backend environment.',
     );
   }
 
