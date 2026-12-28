@@ -104,8 +104,8 @@ export async function cancel(req: Request, res: Response, next: NextFunction): P
 
 export async function shopOrders(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const orders = await listShopOrders(authUser(res), pathId(req, 'shopId'));
-    res.status(200).json(successResponse({ orders }));
+    const orderLists = await listShopOrders(authUser(res), pathId(req, 'shopId'));
+    res.status(200).json(successResponse(orderLists));
   } catch (error: unknown) {
     next(error);
   }

@@ -18,6 +18,7 @@ import {
   approveChangeRequest,
   cancelOrder,
   declineChangeRequest,
+  listShopOrders,
   placeOrder,
   preflightOrder,
   startPreparation,
@@ -36,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   orderFindUnique: vi.fn(),
   orderUpdate: vi.fn(),
   orderUpdateMany: vi.fn(),
+  orderFindMany: vi.fn(),
   orderItemDeleteMany: vi.fn(),
   orderItemCreateMany: vi.fn(),
   orderItemFindMany: vi.fn(),
@@ -67,6 +69,7 @@ vi.mock('../../lib/db.js', () => ({
         findUnique: mocks.orderFindUnique,
         update: mocks.orderUpdate,
         updateMany: mocks.orderUpdateMany,
+        findMany: mocks.orderFindMany,
       },
       orderItem: {
         deleteMany: mocks.orderItemDeleteMany,
@@ -118,6 +121,7 @@ describe('order lifecycle', () => {
           findUnique: mocks.orderFindUnique,
           update: mocks.orderUpdate,
           updateMany: mocks.orderUpdateMany,
+          findMany: mocks.orderFindMany,
         },
         orderItem: {
           deleteMany: mocks.orderItemDeleteMany,
@@ -143,6 +147,59 @@ describe('order lifecycle', () => {
     });
     mocks.monthlyBudgetFindUnique.mockResolvedValue(null);
     mocks.paymentFindMany.mockResolvedValue([]);
+  });
+
+  it('returns active orders oldest-first and completed or cancelled history newest-first', async () => {
+    mocks.staffFindUnique.mockResolvedValue({ shopId: 'shop-1' });
+    mocks.shopFindUnique.mockResolvedValue({
+      id: 'shop-1',
+      ownerId: 'owner-1',
+      status: ShopStatus.APPROVED,
+    });
+    mocks.orderFindMany
+      .mockResolvedValueOnce([
+        { id: 'order-1', status: OrderStatus.PENDING, createdAt: new Date('2026-12-28T09:00:00Z') },
+        {
+          id: 'order-2',
+          status: OrderStatus.ACCEPTED,
+          createdAt: new Date('2026-12-28T09:05:00Z'),
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'order-4',
+          status: OrderStatus.COMPLETED,
+          createdAt: new Date('2026-12-28T10:00:00Z'),
+        },
+        {
+          id: 'order-3',
+          status: OrderStatus.CANCELLED,
+          createdAt: new Date('2026-12-28T09:30:00Z'),
+        },
+      ]);
+
+    const result = await listShopOrders(staffUser, 'shop-1');
+
+    expect(result.activeOrders.map((order) => order.id)).toEqual(['order-1', 'order-2']);
+    expect(result.historyOrders.map((order) => order.id)).toEqual(['order-4', 'order-3']);
+    expect(mocks.orderFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          shopId: 'shop-1',
+          status: expect.objectContaining({ in: expect.arrayContaining([OrderStatus.PENDING]) }),
+        }),
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+    );
+    expect(mocks.orderFindMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          shopId: 'shop-1',
+          status: { in: [OrderStatus.COMPLETED, OrderStatus.CANCELLED] },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      }),
+    );
   });
 
   it('places an order with authoritative prices and snapshots', async () => {

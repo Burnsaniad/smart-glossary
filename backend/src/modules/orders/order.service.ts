@@ -298,11 +298,31 @@ export async function cancelOrder(customerId: string, orderId: string) {
 
 export async function listShopOrders(user: AuthenticatedUser, shopId: string) {
   await requireShopAccess(user, shopId);
-  return getPrisma().customerOrder.findMany({
-    where: { shopId },
-    include: orderInclude,
-    orderBy: { createdAt: 'asc' },
-  });
+  const prisma = getPrisma();
+  const activeStatuses = [
+    OrderStatus.PENDING,
+    OrderStatus.ACCEPTED,
+    OrderStatus.PREPARING,
+    OrderStatus.READY_FOR_PICKUP,
+  ];
+  const historyStatuses = [OrderStatus.COMPLETED, OrderStatus.CANCELLED];
+  const [activeOrders, historyOrders] = await Promise.all([
+    prisma.customerOrder.findMany({
+      where: { shopId, status: { in: activeStatuses } },
+      include: orderInclude,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }),
+    prisma.customerOrder.findMany({
+      where: { shopId, status: { in: historyStatuses } },
+      include: orderInclude,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    }),
+  ]);
+  return {
+    orders: [...activeOrders, ...historyOrders],
+    activeOrders,
+    historyOrders,
+  };
 }
 
 export async function getShopOrder(user: AuthenticatedUser, shopId: string, orderId: string) {

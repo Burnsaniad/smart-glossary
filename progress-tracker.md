@@ -8,6 +8,13 @@ Update after every meaningful planning, design, or implementation change. Mark i
 ## Current Goal
 Complete safe Phase 11 checks without contacting or modifying the configured hosted database. Resume DB-backed integration only when an isolated local PostgreSQL test database is available. Do not deploy or publish.
 
+## Completed — Shop Active Queue & Order History (2026-12-28)
+- [x] Shop Orders now shows only active orders, FIFO-sorted by backend `createdAt` ascending with deterministic ID tie-breaking.
+- [x] Added a separate role-protected Order History route for completed and cancelled orders, sorted newest-first by backend `createdAt`.
+- [x] Shared shop-order view preserves order snapshots, customer details, existing status actions on the active page, and read-only history cards.
+- [x] Shop order data refreshes every 10 seconds so state transitions move orders between views without creating orders.
+- [x] Added backend status-filter/sort tests, frontend status/sort tests, and owner/staff navigation tests.
+
 ---
 
 ## Completed — Documentation Only

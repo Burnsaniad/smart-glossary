@@ -105,6 +105,8 @@ describe("DashboardShell", () => {
     renderShell(<DashboardShell role="SHOP_OWNER" title="Profile"><p>Owner profile</p></DashboardShell>);
 
     expect(screen.getByRole("link", { name: "Shop profile" })).toHaveAttribute("href", "/shop/profile");
+    expect(screen.getByRole("link", { name: "Active Orders" })).toHaveAttribute("href", "/shop/orders");
+    expect(screen.getByRole("link", { name: "Order History" })).toHaveAttribute("href", "/shop/orders/history");
     expect(screen.queryByRole("link", { name: "Register Your Shop" })).not.toBeInTheDocument();
   });
 
@@ -114,6 +116,8 @@ describe("DashboardShell", () => {
 
     expect(screen.getByText("Staff orders")).toBeVisible();
     expect(screen.queryByRole("link", { name: "Shop profile" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Active Orders" })).toHaveAttribute("href", "/shop/orders");
+    expect(screen.getByRole("link", { name: "Order History" })).toHaveAttribute("href", "/shop/orders/history");
   });
 
   it.each(["CUSTOMER", "SHOP_OWNER", "SHOP_STAFF", "ADMIN"] as const)(

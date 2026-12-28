@@ -63,13 +63,16 @@ export interface CustomerOrder {
   customerId: string;
   shopId: string;
   status: string;
+  createdAt?: string;
+  cancelledAt?: string | null;
+  completedAt?: string | null;
   subtotal: string;
   total: string;
   acceptedAt?: string;
   preparationStartedAt?: string;
   readyAt?: string;
-  completedAt?: string;
   items: OrderItem[];
+  customer?: { id: string; email: string; name: string };
   shop?: { id: string; name: string };
   pickupQr?: {
     id: string;

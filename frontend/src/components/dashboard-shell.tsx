@@ -25,7 +25,8 @@ const navigation: Record<UserRole, { href: string; label: string }[]> = {
     { href: "/shop", label: "Dashboard" },
     { href: "/shop/profile", label: "Shop profile" },
     { href: "/shop/catalogue", label: "Catalogue" },
-    { href: "/shop/orders", label: "Orders" },
+    { href: "/shop/orders", label: "Active Orders" },
+    { href: "/shop/orders/history", label: "Order History" },
     { href: "/shop/pickup", label: "Pickup" },
     { href: "/shop/staff", label: "Staff" },
   ],
@@ -33,7 +34,8 @@ const navigation: Record<UserRole, { href: string; label: string }[]> = {
     { href: "/profile", label: "Profile" },
     { href: "/shop", label: "Dashboard" },
     { href: "/shop/catalogue", label: "Catalogue" },
-    { href: "/shop/orders", label: "Orders" },
+    { href: "/shop/orders", label: "Active Orders" },
+    { href: "/shop/orders/history", label: "Order History" },
     { href: "/shop/pickup", label: "Pickup" },
   ],
   ADMIN: [
@@ -58,7 +60,8 @@ const routeTitle: Record<string, string> = {
   "/shop": "Shop dashboard",
   "/shop/profile": "Shop profile",
   "/shop/catalogue": "Catalogue",
-  "/shop/orders": "Shop orders",
+  "/shop/orders": "Active orders",
+  "/shop/orders/history": "Order history",
   "/shop/pickup": "Pickup verification",
   "/shop/staff": "Staff management",
 };
@@ -121,6 +124,7 @@ function PersistentDashboardShell({
       .sort(([left], [right]) => right.length - left.length)
       .find(([href]) => {
         if (href === "/shop") return pathname === href;
+        if (href === "/shop/orders") return pathname === href;
         if (href === "/customer/orders/[orderId]") {
           return /^\/customer\/orders\/[^/]+$/.test(pathname);
         }
