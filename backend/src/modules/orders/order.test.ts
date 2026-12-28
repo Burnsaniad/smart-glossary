@@ -21,6 +21,7 @@ import {
   listShopOrders,
   placeOrder,
   preflightOrder,
+  rejectOrder,
   startPreparation,
   updateOrderItems,
 } from './order.service.js';
@@ -30,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   shopFindUnique: vi.fn(),
   staffFindUnique: vi.fn(),
   productFindMany: vi.fn(),
+  productUpdateMany: vi.fn(),
   groceryListFindFirst: vi.fn(),
   groceryListItemDeleteMany: vi.fn(),
   orderCreate: vi.fn(),
@@ -45,13 +47,14 @@ const mocks = vi.hoisted(() => ({
   changeFindFirst: vi.fn(),
   changeCreate: vi.fn(),
   changeUpdate: vi.fn(),
+  changeUpdateMany: vi.fn(),
   qrPickupCreate: vi.fn(),
   qrPickupFindFirst: vi.fn(),
   qrPickupFindUnique: vi.fn(),
   qrPickupUpdate: vi.fn(),
   qrPickupUpdateMany: vi.fn(),
   monthlyBudgetFindUnique: vi.fn(),
-  paymentFindMany: vi.fn(),
+  customerOrderAggregate: vi.fn(),
   transaction: vi.fn(),
 }));
 
@@ -60,10 +63,14 @@ vi.mock('../../lib/db.js', () => ({
     const prisma = {
       shop: { findFirst: mocks.shopFindFirst, findUnique: mocks.shopFindUnique },
       shopStaff: { findUnique: mocks.staffFindUnique },
-      product: { findMany: mocks.productFindMany },
+      product: {
+        findMany: mocks.productFindMany,
+        updateMany: mocks.productUpdateMany,
+      },
       groceryList: { findFirst: mocks.groceryListFindFirst },
       groceryListItem: { deleteMany: mocks.groceryListItemDeleteMany },
       customerOrder: {
+        aggregate: mocks.customerOrderAggregate,
         create: mocks.orderCreate,
         findFirst: mocks.orderFindFirst,
         findUnique: mocks.orderFindUnique,
@@ -81,6 +88,7 @@ vi.mock('../../lib/db.js', () => ({
         findFirst: mocks.changeFindFirst,
         create: mocks.changeCreate,
         update: mocks.changeUpdate,
+        updateMany: mocks.changeUpdateMany,
       },
       qRPickup: {
         create: mocks.qrPickupCreate,
@@ -90,7 +98,6 @@ vi.mock('../../lib/db.js', () => ({
         updateMany: mocks.qrPickupUpdateMany,
       },
       monthlyBudget: { findUnique: mocks.monthlyBudgetFindUnique },
-      payment: { findMany: mocks.paymentFindMany },
       $transaction: mocks.transaction,
     };
     return prisma;
@@ -108,14 +115,21 @@ const staffUser = {
 describe('order lifecycle', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.productUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.changeUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.orderUpdateMany.mockResolvedValue({ count: 1 });
     mocks.transaction.mockImplementation((callback: (tx: unknown) => unknown) => {
       const tx = {
         shop: { findFirst: mocks.shopFindFirst, findUnique: mocks.shopFindUnique },
         shopStaff: { findUnique: mocks.staffFindUnique },
-        product: { findMany: mocks.productFindMany },
+        product: {
+          findMany: mocks.productFindMany,
+          updateMany: mocks.productUpdateMany,
+        },
         groceryList: { findFirst: mocks.groceryListFindFirst },
         groceryListItem: { deleteMany: mocks.groceryListItemDeleteMany },
         customerOrder: {
+          aggregate: mocks.customerOrderAggregate,
           create: mocks.orderCreate,
           findFirst: mocks.orderFindFirst,
           findUnique: mocks.orderFindUnique,
@@ -132,6 +146,7 @@ describe('order lifecycle', () => {
           findFirst: mocks.changeFindFirst,
           create: mocks.changeCreate,
           update: mocks.changeUpdate,
+          updateMany: mocks.changeUpdateMany,
         },
         qRPickup: {
           create: mocks.qrPickupCreate,
@@ -141,12 +156,11 @@ describe('order lifecycle', () => {
           updateMany: mocks.qrPickupUpdateMany,
         },
         monthlyBudget: { findUnique: mocks.monthlyBudgetFindUnique },
-        payment: { findMany: mocks.paymentFindMany },
       };
       return callback(tx);
     });
     mocks.monthlyBudgetFindUnique.mockResolvedValue(null);
-    mocks.paymentFindMany.mockResolvedValue([]);
+    mocks.customerOrderAggregate.mockResolvedValue({ _sum: { total: null } });
   });
 
   it('returns active orders oldest-first and completed or cancelled history newest-first', async () => {
@@ -205,7 +219,13 @@ describe('order lifecycle', () => {
   it('places an order with authoritative prices and snapshots', async () => {
     mocks.shopFindFirst.mockResolvedValue({ id: 'shop-1', status: ShopStatus.APPROVED });
     mocks.productFindMany.mockResolvedValue([
-      { id: 'product-1', name: 'Apple', price: { toString: () => '2.50' } },
+      {
+        id: 'product-1',
+        categoryId: 'category-1',
+        name: 'Apple',
+        price: { toString: () => '2.50' },
+        stockQuantity: 20,
+      },
     ]);
     mocks.orderCreate.mockResolvedValue({
       id: 'order-1',
@@ -229,6 +249,7 @@ describe('order lifecycle', () => {
           items: {
             create: [
               expect.objectContaining({
+                categoryIdSnapshot: 'category-1',
                 productNameSnapshot: 'Apple',
                 unitPriceSnapshot: '2.50',
                 lineTotal: '5.00',
@@ -238,15 +259,33 @@ describe('order lifecycle', () => {
         }),
       }),
     );
+    expect(mocks.productUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'product-1',
+        shopId: 'shop-1',
+        stockQuantity: { gte: 2 },
+      },
+      data: { stockQuantity: { decrement: 2 } },
+    });
+    expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), {
+      timeout: 15_000,
+    });
   });
 
   it('preflights using backend product prices and current budget spending', async () => {
     mocks.shopFindFirst.mockResolvedValue({ id: 'shop-1', status: ShopStatus.APPROVED });
     mocks.productFindMany.mockResolvedValue([
-      { id: 'product-1', name: 'Apple', price: { toString: () => '2.50' } },
+      {
+        id: 'product-1',
+        name: 'Apple',
+        price: { toString: () => '2.50' },
+        stockQuantity: 20,
+      },
     ]);
     mocks.monthlyBudgetFindUnique.mockResolvedValue({ amount: { toString: () => '4.00' } });
-    mocks.paymentFindMany.mockResolvedValue([{ amount: { toString: () => '1.00' } }]);
+    mocks.customerOrderAggregate.mockResolvedValue({
+      _sum: { total: { toString: () => '1.00' } },
+    });
 
     const result = await preflightOrder('customer-1', {
       shopId: 'shop-1',
@@ -265,7 +304,12 @@ describe('order lifecycle', () => {
   it('requires explicit confirmation when the server-calculated order exceeds budget', async () => {
     mocks.shopFindFirst.mockResolvedValue({ id: 'shop-1', status: ShopStatus.APPROVED });
     mocks.productFindMany.mockResolvedValue([
-      { id: 'product-1', name: 'Apple', price: { toString: () => '5.00' } },
+      {
+        id: 'product-1',
+        name: 'Apple',
+        price: { toString: () => '5.00' },
+        stockQuantity: 20,
+      },
     ]);
     mocks.monthlyBudgetFindUnique.mockResolvedValue({ amount: { toString: () => '4.00' } });
     mocks.orderCreate.mockResolvedValue({ id: 'order-1', status: OrderStatus.PENDING });
@@ -299,6 +343,56 @@ describe('order lifecycle', () => {
     ).rejects.toBeInstanceOf(UnprocessableEntityError);
   });
 
+  it('rejects a quantity above the current stock before creating the order', async () => {
+    mocks.shopFindFirst.mockResolvedValue({ id: 'shop-1', status: ShopStatus.APPROVED });
+    mocks.productFindMany.mockResolvedValue([
+      {
+        id: 'product-1',
+        name: 'Apple',
+        price: { toString: () => '2.50' },
+        stockQuantity: 1,
+      },
+    ]);
+
+    await expect(
+      placeOrder('customer-1', {
+        shopId: 'shop-1',
+        items: [{ productId: 'product-1', quantity: 2 }],
+      }),
+    ).rejects.toBeInstanceOf(UnprocessableEntityError);
+    expect(mocks.orderCreate).not.toHaveBeenCalled();
+    expect(mocks.productUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it('uses the atomic stock condition to prevent concurrent orders overselling', async () => {
+    mocks.shopFindFirst.mockResolvedValue({ id: 'shop-1', status: ShopStatus.APPROVED });
+    mocks.productFindMany.mockResolvedValue([
+      {
+        id: 'product-1',
+        name: 'Apple',
+        price: { toString: () => '2.50' },
+        stockQuantity: 1,
+      },
+    ]);
+    mocks.orderCreate.mockResolvedValue({ id: 'order-1', status: OrderStatus.PENDING });
+    mocks.productUpdateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+
+    const results = await Promise.allSettled([
+      placeOrder('customer-1', {
+        shopId: 'shop-1',
+        items: [{ productId: 'product-1', quantity: 1 }],
+      }),
+      placeOrder('customer-2', {
+        shopId: 'shop-1',
+        items: [{ productId: 'product-1', quantity: 1 }],
+      }),
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    expect(mocks.orderCreate).toHaveBeenCalledTimes(1);
+  });
+
   it('clears a shop-specific source grocery list only when requested', async () => {
     mocks.shopFindFirst.mockResolvedValue({ id: 'shop-1', status: ShopStatus.APPROVED });
     mocks.groceryListFindFirst.mockResolvedValue({
@@ -308,7 +402,12 @@ describe('order lifecycle', () => {
       items: [{ productId: 'product-1', quantity: 2 }],
     });
     mocks.productFindMany.mockResolvedValue([
-      { id: 'product-1', name: 'Apple', price: { toString: () => '2.50' } },
+      {
+        id: 'product-1',
+        name: 'Apple',
+        price: { toString: () => '2.50' },
+        stockQuantity: 20,
+      },
     ]);
     mocks.orderCreate.mockResolvedValue({ id: 'order-1', status: OrderStatus.PENDING });
 
@@ -345,6 +444,61 @@ describe('order lifecycle', () => {
     });
 
     await expect(cancelOrder('customer-1', 'order-1')).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it('restores reserved quantities when a pending order is cancelled', async () => {
+    mocks.orderFindFirst.mockResolvedValue({
+      id: 'order-1',
+      customerId: 'customer-1',
+      shopId: 'shop-1',
+      status: OrderStatus.PENDING,
+      updatedAt: new Date('2026-12-28T09:00:00Z'),
+      items: [{ productId: 'product-1', quantity: 3 }],
+    });
+    mocks.orderUpdate.mockResolvedValue({ id: 'order-1', status: OrderStatus.CANCELLED });
+
+    await expect(cancelOrder('customer-1', 'order-1')).resolves.toMatchObject({
+      status: OrderStatus.CANCELLED,
+    });
+
+    expect(mocks.productUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'product-1', shopId: 'shop-1' },
+      data: { stockQuantity: { increment: 3 } },
+    });
+  });
+
+  it('reserves only an order-item quantity increase when editing an order', async () => {
+    const updatedAt = new Date('2026-12-28T09:00:00Z');
+    mocks.orderFindFirst.mockResolvedValue({
+      id: 'order-1',
+      customerId: 'customer-1',
+      shopId: 'shop-1',
+      status: OrderStatus.PENDING,
+      updatedAt,
+      items: [{ productId: 'product-1', quantity: 2 }],
+    });
+    mocks.productFindMany.mockResolvedValue([
+      {
+        id: 'product-1',
+        name: 'Apple',
+        price: { toString: () => '2.50' },
+        stockQuantity: 8,
+      },
+    ]);
+    mocks.orderFindUnique.mockResolvedValue({ id: 'order-1', status: OrderStatus.PENDING });
+
+    await updateOrderItems('customer-1', 'order-1', {
+      items: [{ productId: 'product-1', quantity: 4 }],
+    });
+
+    expect(mocks.productUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'product-1',
+        shopId: 'shop-1',
+        stockQuantity: { gte: 2 },
+      },
+      data: { stockQuantity: { decrement: 2 } },
+    });
   });
 
   it('accepts and starts preparation through explicit transitions', async () => {
@@ -394,12 +548,42 @@ describe('order lifecycle', () => {
     );
   });
 
+  it('restores reserved quantities when the shop rejects a pending order', async () => {
+    mocks.staffFindUnique.mockResolvedValue({ shopId: 'shop-1' });
+    mocks.shopFindUnique.mockResolvedValue({
+      id: 'shop-1',
+      ownerId: 'owner-1',
+      status: ShopStatus.APPROVED,
+    });
+    mocks.orderFindFirst.mockResolvedValue({
+      id: 'order-1',
+      shopId: 'shop-1',
+      status: OrderStatus.PENDING,
+      updatedAt: new Date('2026-12-28T09:00:00Z'),
+      items: [{ productId: 'product-1', quantity: 2 }],
+    });
+    mocks.orderUpdate.mockResolvedValue({ id: 'order-1', status: OrderStatus.REJECTED });
+
+    await expect(rejectOrder(staffUser, 'shop-1', 'order-1')).resolves.toMatchObject({
+      status: OrderStatus.REJECTED,
+    });
+    expect(mocks.productUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'product-1', shopId: 'shop-1' },
+      data: { stockQuantity: { increment: 2 } },
+    });
+  });
+
   it('approves removal and recalculates the order total', async () => {
     mocks.changeFindUnique.mockResolvedValue({
       id: 'change-1',
       orderId: 'order-1',
       status: OrderChangeStatus.PENDING,
-      order: { id: 'order-1', customerId: 'customer-1', status: OrderStatus.PREPARING },
+      order: {
+        id: 'order-1',
+        customerId: 'customer-1',
+        shopId: 'shop-1',
+        status: OrderStatus.PREPARING,
+      },
       items: [
         {
           id: 'change-item-1',
@@ -408,9 +592,12 @@ describe('order lifecycle', () => {
         },
       ],
     });
-    mocks.orderItemFindMany.mockResolvedValue([
-      { id: 'order-item-2', unitPriceSnapshot: { toString: () => '3.00' }, quantity: 2 },
-    ]);
+    mocks.orderItemFindMany
+      .mockResolvedValueOnce([{ id: 'order-item-1', productId: 'product-1', quantity: 1 }])
+      .mockResolvedValueOnce([
+        { id: 'order-item-2', unitPriceSnapshot: { toString: () => '3.00' }, quantity: 2 },
+      ]);
+    mocks.orderItemDeleteMany.mockResolvedValue({ count: 1 });
     mocks.orderUpdate.mockResolvedValue({ id: 'order-1', status: OrderStatus.PREPARING });
     mocks.orderFindUnique.mockResolvedValue({
       id: 'order-1',
@@ -422,6 +609,10 @@ describe('order lifecycle', () => {
     ).resolves.toMatchObject({ id: 'order-1', status: OrderStatus.PREPARING });
 
     expect(mocks.orderItemDeleteMany).toHaveBeenCalled();
+    expect(mocks.productUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'product-1', shopId: 'shop-1' },
+      data: { stockQuantity: { increment: 1 } },
+    });
     expect(mocks.orderUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: { subtotal: '6.00', total: '6.00' },
@@ -434,8 +625,19 @@ describe('order lifecycle', () => {
       id: 'change-1',
       orderId: 'order-1',
       status: OrderChangeStatus.PENDING,
-      order: { id: 'order-1', customerId: 'customer-1', status: OrderStatus.PREPARING },
+      order: {
+        id: 'order-1',
+        customerId: 'customer-1',
+        shopId: 'shop-1',
+        status: OrderStatus.PREPARING,
+      },
       items: [],
+    });
+    mocks.orderFindFirst.mockResolvedValue({
+      id: 'order-1',
+      shopId: 'shop-1',
+      status: OrderStatus.PREPARING,
+      items: [{ productId: 'product-1', quantity: 2 }],
     });
     mocks.orderUpdate.mockResolvedValue({
       id: 'order-1',
@@ -445,6 +647,10 @@ describe('order lifecycle', () => {
     await expect(
       declineChangeRequest('customer-1', 'change-1', { responseNote: 'Decline' }),
     ).resolves.toMatchObject({ resolution: 'CANCELLED' });
+    expect(mocks.productUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'product-1', shopId: 'shop-1' },
+      data: { stockQuantity: { increment: 2 } },
+    });
   });
 
   it('does not allow a customer to resolve another customer change', async () => {

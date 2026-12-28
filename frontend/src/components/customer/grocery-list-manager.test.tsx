@@ -8,9 +8,14 @@ import { GroceryListManager } from "./grocery-list-manager";
 const mocks = vi.hoisted(() => ({
   apiRequest: vi.fn(),
   confirm: vi.fn(),
+  notifySuccess: vi.fn(),
+  notifyError: vi.fn(),
 }));
 
 vi.mock("@/lib/api", () => ({ apiRequest: mocks.apiRequest }));
+vi.mock("@/lib/toast", () => ({
+  notify: { success: mocks.notifySuccess, error: mocks.notifyError },
+}));
 
 function renderWithQuery(children: ReactNode) {
   const queryClient = new QueryClient({
@@ -89,6 +94,9 @@ describe("GroceryListManager", () => {
         },
       ),
     );
+    await waitFor(() =>
+      expect(mocks.notifySuccess).toHaveBeenCalledWith("Grocery list created."),
+    );
   });
 
   it("renames a grocery list", async () => {
@@ -137,6 +145,9 @@ describe("GroceryListManager", () => {
           body: JSON.stringify({ name: "New name" }),
         },
       ),
+    );
+    await waitFor(() =>
+      expect(mocks.notifySuccess).toHaveBeenCalledWith("Grocery list updated."),
     );
   });
 

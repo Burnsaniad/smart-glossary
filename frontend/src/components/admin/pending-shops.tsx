@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 import type { Shop } from "@/lib/types";
 
 export function PendingShops() {
@@ -26,8 +27,16 @@ export function PendingShops() {
         `/admin/shops/${shopId}/${action}`,
         { method: "PATCH" },
       ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["pendingShops"] }),
+    onSuccess: async (_data, variables) => {
+      await queryClient.invalidateQueries({ queryKey: ["pendingShops"] });
+      notify.success(
+        variables.action === "approve"
+          ? "Shop approved."
+          : "Shop application rejected.",
+      );
+    },
+    onError: (error) =>
+      notify.error(error, "Could not update the shop application."),
   });
 
   return (
@@ -35,15 +44,6 @@ export function PendingShops() {
       {pending.isLoading && <LoadingState />}
       {pending.isError && (
         <ErrorState message="Could not load pending shops." />
-      )}
-      {decide.isError && (
-        <ErrorState
-          message={
-            decide.error instanceof Error
-              ? decide.error.message
-              : "Could not update the shop."
-          }
-        />
       )}
       {pending.data?.shops.length === 0 && (
         <p className="text-sm text-slate-600">No pending applications.</p>

@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 import type { Shop } from "@/lib/types";
 
 export default function RegisterShopPage() {
@@ -64,13 +65,10 @@ export default function RegisterShopPage() {
           ...(phone && { phone }),
         }),
       });
+      notify.success("Shop application submitted.");
       setSubmitted(true);
     } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Shop registration failed.",
-      );
+      notify.error(requestError, "Shop registration failed. Please try again.");
     } finally {
       setPending(false);
     }

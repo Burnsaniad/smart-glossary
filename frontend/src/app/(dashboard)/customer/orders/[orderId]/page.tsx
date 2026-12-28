@@ -6,10 +6,12 @@ import { Suspense, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Card } from "@/components/ui/card";
+import { OrderStatusBadge } from "@/components/ui/order-status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 import type { CustomerOrder, Product } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -51,7 +53,11 @@ function CustomerOrderContent() {
         method: "PATCH",
         body: JSON.stringify({ items }),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["order", orderId] }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["order", orderId] });
+      notify.success("Order updated.");
+    },
+    onError: (error) => notify.error(error, "Could not update the order."),
   });
   const cancelOrder = useMutation({
     mutationFn: () => apiRequest<{ order: CustomerOrder }>(`/orders/${orderId}`, { method: "DELETE" }),
@@ -59,25 +65,37 @@ function CustomerOrderContent() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["order", orderId] }),
         queryClient.invalidateQueries({ queryKey: ["orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["budget"] }),
       ]);
+      notify.success("Order cancelled.");
     },
+    onError: (error) => notify.error(error, "Could not cancel the order."),
   });
   const resolveChange = useMutation({
     mutationFn: ({ changeId, action }: { changeId: string; action: "approve" | "decline" }) =>
       apiRequest(`/orders/changes/${changeId}/${action}`, { method: "PATCH", body: JSON.stringify({}) }),
-    onSuccess: async () => {
+    onSuccess: async (_data, variables) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["order", orderId] }),
         queryClient.invalidateQueries({ queryKey: ["orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["budget"] }),
       ]);
+      notify.success(
+        variables.action === "approve"
+          ? "Order changes approved."
+          : "Order change declined; the order was cancelled.",
+      );
     },
+    onError: (error) => notify.error(error, "Could not update the order changes."),
   });
   const replaceQr = useMutation({
     mutationFn: () => apiRequest<IssuedQr>(`/orders/${orderId}/qr/replace`, { method: "POST" }),
     onSuccess: async (data) => {
       setIssuedQr(data);
       await queryClient.invalidateQueries({ queryKey: ["qr", orderId] });
+      notify.success("Pickup QR code replaced.");
     },
+    onError: (error) => notify.error(error, "Could not replace the pickup QR."),
   });
 
   const currentOrder = order.data?.order;
@@ -101,14 +119,13 @@ function CustomerOrderContent() {
     <DashboardShell role="CUSTOMER" title="Order details">
       {order.isLoading && <LoadingState />}
       {order.isError && <ErrorState message={order.error.message} />}
-      {(updateOrder.isError || cancelOrder.isError || resolveChange.isError || replaceQr.isError) && (
-        <ErrorState message={updateOrder.error?.message ?? cancelOrder.error?.message ?? resolveChange.error?.message ?? replaceQr.error?.message ?? "The request failed."} />
-      )}
       {currentOrder && (
         <div className="grid gap-4">
           <Card>
             <h2 className="font-semibold">Order status</h2>
-            <p className="mt-2">{currentOrder.status.replaceAll("_", " ")}</p>
+            <div className="mt-2">
+              <OrderStatusBadge status={currentOrder.status} />
+            </div>
             <p className="mt-2 text-sm text-slate-600">{currentOrder.items.length} items · Total ৳{currentOrder.total}</p>
             <ul className="mt-3 divide-y divide-slate-200">
               {currentOrder.items.map((item) => (

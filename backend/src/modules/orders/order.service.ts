@@ -88,6 +88,38 @@ function mergeQuantities(items: { productId: string; quantity: number }[]) {
   return [...merged].map(([productId, quantity]) => ({ productId, quantity }));
 }
 
+async function adjustReservedStock(
+  tx: Prisma.TransactionClient,
+  shopId: string,
+  changes: { productId: string; quantity: number }[],
+) {
+  const quantities = new Map<string, number>();
+  for (const change of changes) {
+    quantities.set(change.productId, (quantities.get(change.productId) ?? 0) + change.quantity);
+  }
+
+  for (const [productId, quantity] of [...quantities].sort(([a], [b]) => a.localeCompare(b))) {
+    if (quantity === 0) continue;
+    const updated = await tx.product.updateMany({
+      where: {
+        id: productId,
+        shopId,
+        ...(quantity > 0 && { stockQuantity: { gte: quantity } }),
+      },
+      data:
+        quantity > 0
+          ? { stockQuantity: { decrement: quantity } }
+          : { stockQuantity: { increment: -quantity } },
+    });
+    if (updated.count !== 1) {
+      if (quantity > 0) {
+        throw new UnprocessableEntityError('Insufficient stock for one or more products');
+      }
+      throw new ConflictError('Reserved product stock could not be restored');
+    }
+  }
+}
+
 async function resolveOrderContents(
   tx: Prisma.TransactionClient,
   customerId: string,
@@ -132,11 +164,15 @@ async function resolveOrderContents(
   const orderItems = requestedItems.map((item) => {
     const product = productsById.get(item.productId);
     if (!product) throw new UnprocessableEntityError('Product not found');
+    if (item.quantity > product.stockQuantity) {
+      throw new UnprocessableEntityError('Requested quantity exceeds available stock');
+    }
     const unitPriceCents = decimalToCents(product.price.toString());
     const lineTotalCents = unitPriceCents * item.quantity;
     totalCents += lineTotalCents;
     return {
       productId: product.id,
+      categoryIdSnapshot: product.categoryId,
       productNameSnapshot: product.name,
       unitPriceSnapshot: centsToDecimal(unitPriceCents),
       quantity: item.quantity,
@@ -160,42 +196,54 @@ export async function preflightOrder(customerId: string, input: OrderPreflightIn
 
 export async function placeOrder(customerId: string, input: PlaceOrderInput) {
   const prisma = getPrisma();
-  return prisma.$transaction(async (tx) => {
-    const { orderItems, total } = await resolveOrderContents(tx, customerId, input);
-    const budget = await checkMonthlyBudgetWithClient(tx, customerId, {
-      month: currentMonth(),
-      estimatedTotal: total,
-    });
-    if (budget.requiresConfirmation && input.confirmOverBudget !== true) {
-      throw new ConflictError('Order exceeds the monthly budget and requires confirmation');
-    }
-
-    const order = await tx.customerOrder.create({
-      data: {
-        customerId,
-        shopId: input.shopId,
-        ...(input.sourceGroceryListId !== undefined && {
-          sourceGroceryListId: input.sourceGroceryListId,
-        }),
-        ...(input.sourceListChoice !== undefined && {
-          sourceListChoice: input.sourceListChoice,
-        }),
-        status: OrderStatus.PENDING,
-        subtotal: total,
-        total,
-        items: { create: orderItems },
-      },
-      include: orderInclude,
-    });
-
-    if (input.sourceGroceryListId && input.sourceListChoice === 'CLEAR') {
-      await tx.groceryListItem.deleteMany({
-        where: { groceryListId: input.sourceGroceryListId },
+  return prisma.$transaction(
+    async (tx) => {
+      const { orderItems, total } = await resolveOrderContents(tx, customerId, input);
+      const budget = await checkMonthlyBudgetWithClient(tx, customerId, {
+        month: currentMonth(),
+        estimatedTotal: total,
       });
-    }
+      if (budget.requiresConfirmation && input.confirmOverBudget !== true) {
+        throw new ConflictError('Order exceeds the monthly budget and requires confirmation');
+      }
 
-    return order;
-  });
+      await adjustReservedStock(
+        tx,
+        input.shopId,
+        orderItems.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+        })),
+      );
+
+      const order = await tx.customerOrder.create({
+        data: {
+          customerId,
+          shopId: input.shopId,
+          ...(input.sourceGroceryListId !== undefined && {
+            sourceGroceryListId: input.sourceGroceryListId,
+          }),
+          ...(input.sourceListChoice !== undefined && {
+            sourceListChoice: input.sourceListChoice,
+          }),
+          status: OrderStatus.PENDING,
+          subtotal: total,
+          total,
+          items: { create: orderItems },
+        },
+        include: orderInclude,
+      });
+
+      if (input.sourceGroceryListId && input.sourceListChoice === 'CLEAR') {
+        await tx.groceryListItem.deleteMany({
+          where: { groceryListId: input.sourceGroceryListId },
+        });
+      }
+
+      return order;
+    },
+    { timeout: 15_000 },
+  );
 }
 
 export async function listCustomerOrders(customerId: string) {
@@ -246,6 +294,7 @@ export async function updateOrderItems(
     }
 
     const productsById = new Map(products.map((product) => [product.id, product]));
+    const previousQuantities = new Map(order.items.map((item) => [item.productId, item.quantity]));
     let totalCents = 0;
     const replacementItems = input.items.map((item) => {
       const product = productsById.get(item.productId);
@@ -255,6 +304,7 @@ export async function updateOrderItems(
       totalCents += lineTotalCents;
       return {
         productId: product.id,
+        categoryIdSnapshot: product.categoryId,
         productNameSnapshot: product.name,
         unitPriceSnapshot: centsToDecimal(unitPriceCents),
         quantity: item.quantity,
@@ -263,12 +313,38 @@ export async function updateOrderItems(
     });
 
     const total = centsToDecimal(totalCents);
+    const updated = await tx.customerOrder.updateMany({
+      where: {
+        id: orderId,
+        customerId,
+        status: order.status,
+        updatedAt: order.updatedAt,
+      },
+      data: {
+        subtotal: total,
+        total,
+        updatedAt: new Date(Math.max(Date.now(), order.updatedAt.getTime() + 1)),
+      },
+    });
+    if (updated.count !== 1) {
+      throw new ConflictError('The order changed while you were updating its items');
+    }
+
+    await adjustReservedStock(tx, order.shopId, [
+      ...replacementItems.map((item) => ({
+        productId: item.productId,
+        quantity: item.quantity - (previousQuantities.get(item.productId) ?? 0),
+      })),
+      ...order.items
+        .filter(
+          (item) =>
+            !replacementItems.some((replacement) => replacement.productId === item.productId),
+        )
+        .map((item) => ({ productId: item.productId, quantity: -item.quantity })),
+    ]);
+
     await tx.orderItem.deleteMany({ where: { orderId } });
     await tx.orderItem.createMany({ data: replacementItems.map((item) => ({ orderId, ...item })) });
-    await tx.customerOrder.update({
-      where: { id: orderId },
-      data: { subtotal: total, total },
-    });
 
     return tx.customerOrder.findUnique({
       where: { id: orderId },
@@ -283,14 +359,32 @@ export async function cancelOrder(customerId: string, orderId: string) {
   return prisma.$transaction(async (tx) => {
     const order = await tx.customerOrder.findFirst({
       where: { id: orderId, customerId },
+      include: { items: true },
     });
     if (!order) throw new NotFoundError('Order not found');
     if (order.status !== OrderStatus.PENDING && order.status !== OrderStatus.ACCEPTED) {
       throw new ConflictError('The order cannot be cancelled after preparation starts');
     }
+    const cancelled = await tx.customerOrder.updateMany({
+      where: {
+        id: orderId,
+        customerId,
+        status: { in: [OrderStatus.PENDING, OrderStatus.ACCEPTED] },
+        updatedAt: order.updatedAt,
+      },
+      data: { status: OrderStatus.CANCELLED, cancelledAt: new Date() },
+    });
+    if (cancelled.count !== 1) {
+      throw new ConflictError('The order is no longer eligible for cancellation');
+    }
+    await adjustReservedStock(
+      tx,
+      order.shopId,
+      order.items.map((item) => ({ productId: item.productId, quantity: -item.quantity })),
+    );
     return tx.customerOrder.update({
       where: { id: orderId },
-      data: { status: OrderStatus.CANCELLED, cancelledAt: new Date() },
+      data: {},
       include: orderInclude,
     });
   });
@@ -356,9 +450,16 @@ async function transitionShopOrder(
   if (order.status !== expectedStatus) {
     throw new ConflictError(`Expected order status ${expectedStatus}, found ${order.status}`);
   }
+  const updated = await prisma.customerOrder.updateMany({
+    where: { id: orderId, shopId, status: expectedStatus, updatedAt: order.updatedAt },
+    data: update,
+  });
+  if (updated.count !== 1) {
+    throw new ConflictError('The order changed before the status could be updated');
+  }
   return prisma.customerOrder.update({
     where: { id: orderId },
-    data: update,
+    data: {},
     include: orderInclude,
   });
 }
@@ -414,8 +515,40 @@ export async function acceptOrder(user: AuthenticatedUser, shopId: string, order
 }
 
 export async function rejectOrder(user: AuthenticatedUser, shopId: string, orderId: string) {
-  const order = await transitionShopOrder(user, shopId, orderId, OrderStatus.PENDING, {
-    status: OrderStatus.REJECTED,
+  await requireShopAccess(user, shopId);
+  const prisma = getPrisma();
+  const order = await prisma.$transaction(async (tx) => {
+    const currentOrder = await tx.customerOrder.findFirst({
+      where: { id: orderId, shopId, status: OrderStatus.PENDING },
+      include: { items: true },
+    });
+    if (!currentOrder) {
+      const exists = await tx.customerOrder.findFirst({ where: { id: orderId, shopId } });
+      if (!exists) throw new NotFoundError('Order not found in this shop');
+      throw new ConflictError(`Expected order status PENDING, found ${exists.status}`);
+    }
+    const rejected = await tx.customerOrder.updateMany({
+      where: {
+        id: orderId,
+        shopId,
+        status: OrderStatus.PENDING,
+        updatedAt: currentOrder.updatedAt,
+      },
+      data: { status: OrderStatus.REJECTED },
+    });
+    if (rejected.count !== 1) {
+      throw new ConflictError('The order is no longer pending acceptance');
+    }
+    await adjustReservedStock(
+      tx,
+      shopId,
+      currentOrder.items.map((item) => ({ productId: item.productId, quantity: -item.quantity })),
+    );
+    return tx.customerOrder.update({
+      where: { id: orderId },
+      data: {},
+      include: orderInclude,
+    });
   });
   void emitNotificationEvent({
     orderId,
@@ -451,9 +584,21 @@ export async function markReady(user: AuthenticatedUser, shopId: string, orderId
   if (pendingChange) {
     throw new ConflictError('The order has a pending customer change request');
   }
+  const updated = await prisma.customerOrder.updateMany({
+    where: {
+      id: orderId,
+      shopId,
+      status: OrderStatus.PREPARING,
+      updatedAt: order.updatedAt,
+    },
+    data: { status: OrderStatus.READY_FOR_PICKUP, readyAt: new Date() },
+  });
+  if (updated.count !== 1) {
+    throw new ConflictError('The order changed before it could be marked ready');
+  }
   const readyOrder = await prisma.customerOrder.update({
     where: { id: orderId },
-    data: { status: OrderStatus.READY_FOR_PICKUP, readyAt: new Date() },
+    data: {},
     include: orderInclude,
   });
   void emitNotificationEvent({
@@ -551,14 +696,36 @@ export async function approveChangeRequest(
   const change = await requirePendingChange(customerId, changeId);
 
   return prisma.$transaction(async (tx) => {
+    const pending = await tx.orderChangeRequest.updateMany({
+      where: { id: changeId, status: OrderChangeStatus.PENDING },
+      data: {
+        status: OrderChangeStatus.APPROVED,
+        ...(input.responseNote !== undefined && { responseNote: input.responseNote }),
+        respondedAt: new Date(),
+      },
+    });
+    if (pending.count !== 1) {
+      throw new ConflictError('This change request has already been resolved');
+    }
     const removalIds = change.items
       .filter((item) => item.action === OrderChangeAction.REMOVE)
       .map((item) => item.orderItemId)
       .filter((id): id is string => id !== null);
 
-    await tx.orderItem.deleteMany({
+    const removedItems = await tx.orderItem.findMany({
       where: { id: { in: removalIds }, orderId: change.orderId },
     });
+    const removed = await tx.orderItem.deleteMany({
+      where: { id: { in: removalIds }, orderId: change.orderId },
+    });
+    if (removed.count !== removalIds.length) {
+      throw new ConflictError('One or more order items have already been changed');
+    }
+    await adjustReservedStock(
+      tx,
+      change.order.shopId,
+      removedItems.map((item) => ({ productId: item.productId, quantity: -item.quantity })),
+    );
 
     const remainingItems = await tx.orderItem.findMany({
       where: { orderId: change.orderId },
@@ -573,15 +740,6 @@ export async function approveChangeRequest(
       where: { id: change.orderId },
       data: { subtotal: total, total },
     });
-    await tx.orderChangeRequest.update({
-      where: { id: changeId },
-      data: {
-        status: OrderChangeStatus.APPROVED,
-        ...(input.responseNote !== undefined && { responseNote: input.responseNote }),
-        respondedAt: new Date(),
-      },
-    });
-
     return tx.customerOrder.findUnique({
       where: { id: change.orderId },
       include: orderInclude,
@@ -598,17 +756,42 @@ export async function declineChangeRequest(
   const change = await requirePendingChange(customerId, changeId);
 
   return prisma.$transaction(async (tx) => {
-    await tx.orderChangeRequest.update({
-      where: { id: changeId },
+    const pending = await tx.orderChangeRequest.updateMany({
+      where: { id: changeId, status: OrderChangeStatus.PENDING },
       data: {
         status: OrderChangeStatus.REJECTED,
         ...(input.responseNote !== undefined && { responseNote: input.responseNote }),
         respondedAt: new Date(),
       },
     });
+    if (pending.count !== 1) {
+      throw new ConflictError('This change request has already been resolved');
+    }
+    const orderBeforeCancellation = await tx.customerOrder.findFirst({
+      where: { id: change.orderId, status: OrderStatus.PREPARING },
+      include: { items: true },
+    });
+    if (!orderBeforeCancellation) {
+      throw new ConflictError('The order is no longer awaiting this change');
+    }
+    const cancelled = await tx.customerOrder.updateMany({
+      where: { id: change.orderId, status: OrderStatus.PREPARING },
+      data: { status: OrderStatus.CANCELLED, cancelledAt: new Date() },
+    });
+    if (cancelled.count !== 1) {
+      throw new ConflictError('The order is no longer awaiting this change');
+    }
+    await adjustReservedStock(
+      tx,
+      change.order.shopId,
+      orderBeforeCancellation.items.map((item) => ({
+        productId: item.productId,
+        quantity: -item.quantity,
+      })),
+    );
     const order = await tx.customerOrder.update({
       where: { id: change.orderId },
-      data: { status: OrderStatus.CANCELLED, cancelledAt: new Date() },
+      data: {},
       include: orderInclude,
     });
     return { order, resolution: 'CANCELLED' as const };

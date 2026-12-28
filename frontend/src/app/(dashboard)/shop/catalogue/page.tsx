@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 import type { Product } from "@/lib/types";
 import {
   ProductImageInput,
@@ -20,6 +21,14 @@ interface Category {
   id: string;
   name: string;
   description?: string | null;
+}
+
+function validStockQuantity(value: FormDataEntryValue | null): value is string {
+  return (
+    typeof value === "string" &&
+    /^(0|[1-9]\d*)$/.test(value) &&
+    Number(value) <= 2_147_483_647
+  );
 }
 
 export default function ShopCataloguePage() {
@@ -38,13 +47,16 @@ export default function ShopCataloguePage() {
   );
   const [newProductImage, setNewProductImage] = useState<File | null>(null);
   const [newProductImageError, setNewProductImageError] = useState<string>();
+  const [newStockQuantityError, setNewStockQuantityError] = useState<string>();
+  const [stockQuantityErrors, setStockQuantityErrors] = useState<
+    Record<string, string>
+  >({});
   const [productImages, setProductImages] = useState<
     Record<string, File | null>
   >({});
   const [productImageErrors, setProductImageErrors] = useState<
     Record<string, string>
   >({});
-  const [productNotice, setProductNotice] = useState<string>();
   const productFormRef = useRef<HTMLFormElement>(null);
   const queryClient = useQueryClient();
   const queryKey = ["manageProducts", shopId];
@@ -74,7 +86,11 @@ export default function ShopCataloguePage() {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      await refresh();
+      notify.success("Category created.");
+    },
+    onError: (error) => notify.error(error, "Could not create the category."),
   });
   const editCategory = useMutation({
     mutationFn: ({ categoryId, name }: { categoryId: string; name: string }) =>
@@ -82,25 +98,45 @@ export default function ShopCataloguePage() {
         method: "PATCH",
         body: JSON.stringify({ name }),
       }),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      await refresh();
+      notify.success("Category updated.");
+    },
+    onError: (error) => notify.error(error, "Could not update the category."),
   });
   const removeCategory = useMutation({
     mutationFn: (categoryId: string) =>
       apiRequest(`/shops/${shopId}/categories/${categoryId}`, {
         method: "DELETE",
       }),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      await refresh();
+      notify.success("Category deleted.");
+    },
+    onError: (error) => notify.error(error, "Could not delete the category."),
   });
   const addProduct = useMutation({
     mutationFn: (body: FormData) =>
       apiRequest(`/shops/${shopId}/products`, { method: "POST", body }),
-    onSuccess: async () => {
+    onSuccess: async (_data, body) => {
       productFormRef.current?.reset();
       setNewProductImage(null);
       setNewProductImageError(undefined);
-      setProductNotice("Product added successfully.");
+      setNewStockQuantityError(undefined);
       await refresh();
+      notify.success(
+        body.has("image")
+          ? "Product and image uploaded successfully."
+          : "Product created successfully.",
+      );
     },
+    onError: (error, body) =>
+      notify.error(
+        error,
+        body.has("image")
+          ? "Could not save the product or upload its image."
+          : "Could not create the product.",
+      ),
   });
   const editProduct = useMutation({
     mutationFn: ({ product, body }: { product: Product; body: FormData }) =>
@@ -118,27 +154,46 @@ export default function ShopCataloguePage() {
         delete next[variables.product.id];
         return next;
       });
-      setProductNotice("Product updated successfully.");
       await refresh();
+      notify.success(
+        variables.body.has("image")
+          ? "Product and image updated successfully."
+          : "Product updated successfully.",
+      );
     },
+    onError: (error, variables) =>
+      notify.error(
+        error,
+        variables.body.has("image")
+          ? "Could not update the product or upload its image."
+          : "Could not update the product.",
+      ),
   });
   const removeProduct = useMutation({
     mutationFn: (productId: string) =>
       apiRequest(`/shops/${shopId}/products/${productId}`, {
         method: "DELETE",
       }),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      await refresh();
+      notify.success("Product deleted.");
+    },
+    onError: (error) => notify.error(error, "Could not delete the product."),
   });
   function submitProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (newProductImageError) return;
     const form = new FormData(event.currentTarget);
+    if (!validStockQuantity(form.get("stockQuantity"))) {
+      setNewStockQuantityError("Enter a whole number from 0 to 2,147,483,647.");
+      return;
+    }
+    setNewStockQuantityError(undefined);
     const body = new FormData();
     for (const [key, value] of form.entries()) {
       if (typeof value === "string" && value.trim()) body.append(key, value);
     }
     if (newProductImage) body.append("image", newProductImage);
-    setProductNotice(undefined);
     addProduct.mutate(body);
   }
 
@@ -162,13 +217,6 @@ export default function ShopCataloguePage() {
     event.currentTarget.reset();
   }
 
-  const mutationError =
-    addCategory.error ??
-    editCategory.error ??
-    removeCategory.error ??
-    addProduct.error ??
-    editProduct.error ??
-    removeProduct.error;
   const isShopOwner = user?.role === "SHOP_OWNER";
 
   return (
@@ -206,9 +254,8 @@ export default function ShopCataloguePage() {
           </div>
         </Card>
 
-        {(mutationError || products.isError || categories.isError) && (
+        {(products.isError || categories.isError) && (
           <div className="space-y-3">
-            {mutationError && <ErrorState message={mutationError.message} />}
             {products.isError && (
               <ErrorState message={products.error.message} />
             )}
@@ -217,15 +264,6 @@ export default function ShopCataloguePage() {
             )}
           </div>
         )}
-        {productNotice && (
-          <p
-            className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
-            role="status"
-          >
-            {productNotice}
-          </p>
-        )}
-
         {isShopOwner && shopId && (
           <Card className="p-5 sm:p-7">
             <div className="mb-5">
@@ -374,6 +412,29 @@ export default function ShopCataloguePage() {
                 />
               </label>
               <label className="grid gap-2 text-sm font-semibold text-slate-700">
+                <span>Available quantity</span>
+                <Input
+                  name="stockQuantity"
+                  type="number"
+                  min="0"
+                  max="2147483647"
+                  step="1"
+                  required
+                  aria-describedby="new-stock-quantity-help"
+                />
+                <span
+                  id="new-stock-quantity-help"
+                  className="text-xs font-normal text-slate-500"
+                >
+                  Enter a whole number. Use 0 to mark the product out of stock.
+                </span>
+                {newStockQuantityError && (
+                  <span className="text-xs text-rose-700" role="alert">
+                    {newStockQuantityError}
+                  </span>
+                )}
+              </label>
+              <label className="grid gap-2 text-sm font-semibold text-slate-700">
                 <span>Unit</span>
                 <Input name="unit" placeholder="each, kg, litre..." required />
               </label>
@@ -457,6 +518,19 @@ export default function ShopCataloguePage() {
                     onSubmit={(event) => {
                       event.preventDefault();
                       const form = new FormData(event.currentTarget);
+                      if (!validStockQuantity(form.get("stockQuantity"))) {
+                        setStockQuantityErrors((current) => ({
+                          ...current,
+                          [product.id]:
+                            "Enter a whole number from 0 to 2,147,483,647.",
+                        }));
+                        return;
+                      }
+                      setStockQuantityErrors((current) => {
+                        const next = { ...current };
+                        delete next[product.id];
+                        return next;
+                      });
                       const body = new FormData();
                       for (const [key, value] of form.entries()) {
                         if (typeof value === "string" && value.trim()) {
@@ -469,7 +543,6 @@ export default function ShopCataloguePage() {
                       );
                       const selectedImage = productImages[product.id];
                       if (selectedImage) body.append("image", selectedImage);
-                      setProductNotice(undefined);
                       editProduct.mutate({
                         product,
                         body,
@@ -526,6 +599,37 @@ export default function ShopCataloguePage() {
                           defaultValue={product.price}
                           required
                         />
+                      </label>
+                      <label className="grid gap-2 text-sm font-semibold text-slate-700">
+                        <span>Available quantity</span>
+                        <Input
+                          name="stockQuantity"
+                          type="number"
+                          min="0"
+                          max="2147483647"
+                          step="1"
+                          defaultValue={product.stockQuantity}
+                          required
+                          aria-describedby={`stock-quantity-help-${product.id}`}
+                          onChange={() =>
+                            setStockQuantityErrors((current) => {
+                              const next = { ...current };
+                              delete next[product.id];
+                              return next;
+                            })
+                          }
+                        />
+                        <span
+                          id={`stock-quantity-help-${product.id}`}
+                          className="text-xs font-normal text-slate-500"
+                        >
+                          Enter a whole number; 0 means out of stock.
+                        </span>
+                        {stockQuantityErrors[product.id] && (
+                          <span className="text-xs text-rose-700" role="alert">
+                            {stockQuantityErrors[product.id]}
+                          </span>
+                        )}
                       </label>
                     </div>
                     <label className="flex min-h-14 items-center gap-3 rounded-xl border border-emerald-100 bg-white/75 px-4 py-3 text-sm font-medium text-slate-800">
@@ -627,7 +731,6 @@ export default function ShopCataloguePage() {
                           return;
                         const body = new FormData();
                         body.append("image", selectedImage);
-                        setProductNotice(undefined);
                         editProduct.mutate({ product, body });
                       }}
                     >

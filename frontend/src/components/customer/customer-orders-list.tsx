@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
+import { OrderStatusBadge } from "@/components/ui/order-status-badge";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
 import type { CustomerOrder } from "@/lib/types";
@@ -32,7 +33,7 @@ export function CustomerOrdersList() {
                   {order.shop?.name ?? "Shop order"}
                 </h2>
               </div>
-              <strong>{order.status.replaceAll("_", " ")}</strong>
+              <OrderStatusBadge status={order.status} />
             </div>
             <p className="mt-3 text-sm text-slate-600">
               {order.items.length} items · Total ৳{order.total}

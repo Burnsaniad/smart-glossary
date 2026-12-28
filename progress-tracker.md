@@ -3,10 +3,27 @@
 Update after every meaningful planning, design, or implementation change. Mark implementation complete only after inspecting the repository and verifying it.
 
 ## Current Phase
-**Phase 11 — Integration, Security, and Release Review — IN PROGRESS; database-backed verification is blocked.**
+**Phase 11 — Integration, Security, and Release Review — IN PROGRESS; database migration applied.**
 
 ## Current Goal
-Complete safe Phase 11 checks without contacting or modifying the configured hosted database. Resume DB-backed integration only when an isolated local PostgreSQL test database is available. Do not deploy or publish.
+Complete safe Phase 11 checks without deploying or publishing. Any further DB-backed integration verification requires an isolated local PostgreSQL test database.
+
+## Implemented — Role-specific Analytics Dashboards (2026-12-28)
+- [x] Added authenticated `/api/v1/analytics/shops/:shopId` and `/api/v1/analytics/customer` endpoints. Shop insights require `SHOP_OWNER` and verify ownership; customer metrics are derived only from the authenticated customer ID.
+- [x] Analytics use completed orders with non-null `completedAt` for revenue, spending, item quantities, category rankings, top-customer rankings, and monthly activity. Order counts and recent history use `createdAt`; supported periods use UTC calendar boundaries.
+- [x] Added a purchase-time `categoryIdSnapshot` to order items and a backfill migration. Category aggregates no longer shift when a product is reassigned; unavailable historical category names fall back gracefully. Existing orders are backfilled from their products' current category, since prior category changes cannot be reconstructed.
+- [x] Replaced the owner `/shop` landing content with business analytics while preserving staff shortcuts and sidebar access. The customer `/customer` route is now shopping analytics; shop discovery remains available at `/customer/shops`.
+- [x] Added responsive statistics, category bars, customer ranking, monthly activity, recent order history, period filters, loading/error/empty states, and role/navigation/aggregation coverage.
+- [x] Fixed shop category bar fills to visualize each category's share of total units, matching the displayed percentage instead of scaling the leading category to 100%.
+- [x] Backend verification passed: 125 tests, type-check, lint, formatting check, build, Prisma client generation, and Prisma schema validation.
+- [x] Frontend focused analytics/navigation coverage passed (14 tests), along with type-check, lint, and production build. The full suite had 89/91 passing; two unrelated visibility assertions failed while animated cards were still at their initial Framer Motion opacity (BudgetEditor and GroceryListManager).
+- [x] Applied `20261228000000_analytics_item_category_snapshot` to the configured hosted database after explicit user authorization. Prisma reports the schema is up to date; DB-backed feature fixture verification was not run.
+
+## Completed — Customer Monthly Shopping Activity Chart (2026-12-28)
+- [x] Replaced the flexible green-block visualization with a fixed-height SVG bar chart, BDT Y-axis ticks, subtle horizontal grid lines, rounded bars, and month/year X-axis labels.
+- [x] Added hover and keyboard-focus details for month, spending, and completed order count; the newest month uses a darker green. Zero-spend months remain visible without overstating their value.
+- [x] Added a clear title/subtitle, useful no-purchase state, and horizontal scrolling for longer histories. The adjacent Purchased Categories card and existing period query/filter remain unchanged; no chart dependency was added.
+- [x] Focused chart tests passed for a single month, multiple months, zero-spending months, filter changes, highlights, and tooltips (3 tests). Frontend type-check, lint, and production build passed.
 
 ## Completed — Shop Active Queue & Order History (2026-12-28)
 - [x] Shop Orders now shows only active orders, FIFO-sorted by backend `createdAt` ascending with deterministic ID tie-breaking.
@@ -14,6 +31,31 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - [x] Shared shop-order view preserves order snapshots, customer details, existing status actions on the active page, and read-only history cards.
 - [x] Shop order data refreshes every 10 seconds so state transitions move orders between views without creating orders.
 - [x] Added backend status-filter/sort tests, frontend status/sort tests, and owner/staff navigation tests.
+
+## Completed — Color-Coded Order Status Badges
+- [x] Added a reusable `OrderStatusBadge` covering all schema statuses: `PENDING`, `ACCEPTED`, `PREPARING`, `READY_FOR_PICKUP`, `COMPLETED`, `CANCELLED`, `REJECTED`, and `EXPIRED`; unknown statuses use a neutral fallback.
+- [x] Replaced plain order statuses in customer order lists/details, the shared shop active/history pages (owners and staff), and customer budget order history. Status text and workflow behavior remain unchanged.
+- [x] Added color-mapping and customer order list coverage. Frontend focused tests passed (16 tests), and type-check, lint, production build, and `git diff --check` passed.
+
+## Completed — Customer Budget Summary & Order Spending History
+- [x] Extended the existing customer budget endpoints with a customer-scoped overview, calculating spending from `COMPLETED` order totals whose `completedAt` timestamp falls in the selected UTC month.
+- [x] Returned remaining budget (clamped to zero), overspend, usage percentage, and relevant order history; history includes orders placed or completed in the selected month, newest placement first.
+- [x] Added responsive budget summary cards, progress bar, status-aware paginated order history, completion timestamps, empty/loading/error states, and periodic refresh to the existing Budget page.
+- [x] Refreshed the budget overview after checkout, cancellation, and customer order-change decisions. Existing completed-order cash-confirmation workflow remains authoritative; no spending ledger, schema change, or migration was added.
+- [x] Backend and frontend budget-focused tests passed. Full backend suite passed (117 tests); frontend full suite passed 72/73 tests, with the unrelated grocery-list empty-state test failing visibility assertion.
+- [x] Backend/frontend type-check, lint, and production build passed. Prisma validation was not needed because the schema was unchanged.
+
+## Completed — Checkout Transaction Timeout
+- [x] Increased the order-placement Prisma interactive transaction timeout to 15 seconds so stock reservation, budget validation, order creation, and optional source-list clearing can finish atomically without the 5-second default expiring.
+- [x] Added a regression assertion for the transaction option. Order lifecycle tests passed (19 tests), as did backend type-check, lint, and production build. Live database verification remains subject to the isolated-database requirement above.
+
+## Completed — React-Toastify Notifications
+- [x] Added `react-toastify@11.2.0` and mounted one styled `ToastContainer` in the root client provider; its CSS is imported by the root layout without converting the layout to a Client Component.
+- [x] Added centralized helpers for success, error, info, warning, loading, and completion notifications. API errors show short client-error messages only; server, network, and unexpected errors use friendly fallbacks.
+- [x] Integrated temporary feedback into existing auth, customer, shop owner/staff, and admin actions. Mutation handlers own errors to avoid duplicate notices; query and field-validation errors remain inline. Persistent backend notifications are unchanged.
+- [x] Added helper and action-flow test coverage. Frontend type-check, lint, and production build passed. Full frontend tests: 88 passed, 1 failed on the customer-catalogue stock-visibility assertion (`Available: 3`); focused cart and grocery-list notification tests passed.
+- [x] `npm install` reported one low-severity audit advisory; no automatic audit fix was applied.
+
 
 ---
 
@@ -660,6 +702,17 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 - [x] Added a customer-layout cart that survives navigation between shops, enforces one shop per cart, and requires confirmation before switching shops.
 - [x] Added cart quantity controls, removal/clear actions, item count, product-price-based summary totals, and stale-unavailable-item blocking.
 - [x] Integrated cart checkout with the existing server preflight and order APIs; changing the cart invalidates the displayed server quote, and successful order placement clears the cart.
-- [x] Kept price, shop, and availability authority on the backend. Existing product availability is represented by `isAvailable`; no numeric inventory quantity field exists.
+- [x] Kept price, shop, and availability authority on the backend; product availability is represented by `isAvailable`.
 - [x] Verification: frontend tests (69/69), type-check, lint, production build; backend order price/availability tests (13/13).
 - Note: `grocery-list-manager.test.tsx` failed its empty-state visibility assertion in two isolated runs but passed in subsequent full-suite runs. That unrelated component and test were not changed.
+
+### Product Stock Quantity Management (2026-12-28)
+- [x] Added nonnegative integer `Product.stockQuantity` with a zero default and a forward-only migration that preserves existing product rows.
+- [x] Required owners to provide a whole-number stock quantity when creating products and allowed owners to update it; backend validation rejects negative, fractional, malformed, and out-of-range values.
+- [x] Displayed available stock on customer product cards; zero-stock products remain visible as out of stock and cannot be added to the cart. Cart quantity changes are limited to current stock and checkout is blocked if cached cart quantities exceed refreshed stock.
+- [x] Reserved stock atomically with order creation and authoritative stock validation; an atomic conditional decrement prevents concurrent orders from overselling.
+- [x] Adjusted reservations transactionally when an order is edited. Restored stock exactly once on shop rejection, eligible customer cancellation, and customer-approved item removal; declining a preparation-time change cancels and restores the remaining reserved items. Completion does not deduct stock again.
+- [x] Added catalogue validation/service tests, customer stock display/cart tests, and order reservation, over-stock, concurrent-order, edit, cancellation, rejection, and change-request restoration tests.
+- [x] Prisma schema validated and Prisma client regenerated. After the user's request to resolve the out-of-date schema, the additive migration was applied to the configured database and `prisma migrate status` confirmed it is up to date.
+- [x] Verification: backend tests (113/113), frontend tests (71/71), backend/frontend type-check, lint, and production builds passed; Prisma schema validation and client generation passed.
+- Limitation: database-backed concurrency verification remains pending an isolated local PostgreSQL test database; concurrency behavior was verified through service tests of the atomic conditional update.

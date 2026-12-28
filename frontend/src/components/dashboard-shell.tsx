@@ -13,7 +13,8 @@ import { DashboardLogoutButton } from "@/components/dashboard-logout-button";
 const navigation: Record<UserRole, { href: string; label: string }[]> = {
   CUSTOMER: [
     { href: "/profile", label: "Profile" },
-    { href: "/customer", label: "Shops" },
+    { href: "/customer", label: "Dashboard" },
+    { href: "/customer/shops", label: "Shop Directory" },
     { href: "/customer/register-shop", label: "Register Your Shop" },
     { href: "/customer/lists", label: "Grocery Lists" },
     { href: "/customer/orders", label: "Orders" },
@@ -47,14 +48,15 @@ const navigation: Record<UserRole, { href: string; label: string }[]> = {
 const PersistentDashboardContext = createContext(false);
 const routeTitle: Record<string, string> = {
   "/profile": "Personal profile",
-  "/customer": "Approved shops",
+  "/customer": "Shopping dashboard",
   "/customer/register-shop": "Register your shop",
   "/customer/lists": "Grocery lists",
   "/customer/budget": "Monthly budget",
   "/customer/orders": "My orders",
   "/customer/orders/[orderId]": "Order details",
   "/customer/lists/[listId]": "Grocery list",
-  "/customer/shops": "Shop catalogue",
+  "/customer/shops": "Shop directory",
+  "/customer/shops/[shopId]": "Shop catalogue",
   "/customer/notifications": "Notifications",
   "/admin": "Registered shops",
   "/shop": "Shop dashboard",
@@ -132,6 +134,9 @@ function PersistentDashboardShell({
           return /^\/customer\/lists\/[^/]+$/.test(pathname);
         }
         if (href === "/customer/shops") {
+          return pathname === href;
+        }
+        if (href === "/customer/shops/[shopId]") {
           return /^\/customer\/shops\/[^/]+$/.test(pathname);
         }
         return pathname.startsWith(href);

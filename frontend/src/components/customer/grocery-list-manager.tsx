@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 import type { Shop } from "@/lib/types";
 
 interface GroceryList {
@@ -39,8 +40,11 @@ export function GroceryListManager() {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["groceryLists"] }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["groceryLists"] });
+      notify.success("Grocery list created.");
+    },
+    onError: (error) => notify.error(error, "Could not create the grocery list."),
   });
   const rename = useMutation({
     mutationFn: ({ listId, name }: { listId: string; name: string }) =>
@@ -51,15 +55,20 @@ export function GroceryListManager() {
     onSuccess: async () => {
       setEditingListId("");
       await queryClient.invalidateQueries({ queryKey: ["groceryLists"] });
+      notify.success("Grocery list updated.");
     },
+    onError: (error) => notify.error(error, "Could not update the grocery list."),
   });
   const remove = useMutation({
     mutationFn: (listId: string) =>
       apiRequest<{ removed: boolean }>(`/grocery-lists/${listId}`, {
         method: "DELETE",
       }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["groceryLists"] }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["groceryLists"] });
+      notify.success("Grocery list deleted.");
+    },
+    onError: (error) => notify.error(error, "Could not delete the grocery list."),
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -117,7 +126,6 @@ export function GroceryListManager() {
         </form>
         {shops.isLoading && <LoadingState label="Loading approved shops..." />}
         {shops.isError && <ErrorState message={shops.error.message} />}
-        {create.isError && <ErrorState message={create.error.message} />}
       </Card>
       <div className="mb-4">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">
@@ -133,17 +141,6 @@ export function GroceryListManager() {
       {lists.isLoading && <LoadingState label="Loading grocery lists..." />}
       {lists.isError && <ErrorState message={lists.error.message} />}
       {listValidationError && <ErrorState message={listValidationError} />}
-      {(rename.isError || remove.isError) && (
-        <div className="mb-4">
-          <ErrorState
-            message={
-              rename.error?.message ??
-              remove.error?.message ??
-              "Could not update grocery lists."
-            }
-          />
-        </div>
-      )}
       {lists.data?.lists.length === 0 && (
         <Card className="border-dashed bg-white/70 text-center shadow-none hover:shadow-none">
           <p className="font-semibold text-slate-900">No grocery lists yet.</p>

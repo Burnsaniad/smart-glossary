@@ -6,9 +6,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CustomerCatalogue } from "./customer-catalogue";
 import { CustomerCartProvider } from "@/hooks/use-customer-cart";
 
-const mocks = vi.hoisted(() => ({ apiRequest: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  apiRequest: vi.fn(),
+  notifySuccess: vi.fn(),
+  notifyInfo: vi.fn(),
+}));
 
 vi.mock("@/lib/api", () => ({ apiRequest: mocks.apiRequest }));
+vi.mock("@/lib/toast", () => ({
+  notify: {
+    success: mocks.notifySuccess,
+    info: mocks.notifyInfo,
+  },
+}));
 vi.mock("next/image", () => ({
   default: ({ alt, src }: { alt: string; src: string }) => (
     <div role="img" aria-label={alt} data-src={src} />
@@ -103,6 +113,7 @@ describe("CustomerCatalogue", () => {
               price: "150",
               unit: "kg",
               isAvailable: true,
+              stockQuantity: 3,
               categoryId: "category-1",
               shopId: "shop-1",
               imageUrl: "https://images.test/rice.png",
@@ -114,6 +125,7 @@ describe("CustomerCatalogue", () => {
               price: "90",
               unit: "kg",
               isAvailable: true,
+              stockQuantity: 12,
               categoryId: "category-2",
               shopId: "shop-1",
               category: { name: "Produce" },
@@ -137,6 +149,7 @@ describe("CustomerCatalogue", () => {
     renderWithQuery(<CustomerCatalogue shopId="shop-1" />);
 
     await screen.findByText("Rice");
+    expect(await screen.findByText("Available: 3")).toBeVisible();
     expect(screen.queryByText("Unavailable rice")).not.toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Rice" })).toHaveAttribute(
       "data-src",
@@ -157,7 +170,7 @@ describe("CustomerCatalogue", () => {
     );
     expect(screen.queryByText("Beans")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Quantity to add for Rice"), {
-      target: { value: "3" },
+      target: { value: "30" },
     });
     await user.click(screen.getByRole("button", { name: "Add to cart" }));
 
@@ -201,6 +214,46 @@ describe("CustomerCatalogue", () => {
     ).toBeVisible();
   });
 
+  it("shows out-of-stock products and prevents adding them to the cart", async () => {
+    mocks.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/shops/shop-1") {
+        return {
+          shop: {
+            id: "shop-1",
+            name: "Green Basket",
+            address: "14 Market Road",
+            status: "APPROVED",
+            ownerId: "owner-1",
+          },
+        };
+      }
+      if (path === "/shops/shop-1/categories") return { categories: [] };
+      if (path === "/shops/shop-1/products") {
+        return {
+          products: [
+            {
+              id: "product-1",
+              name: "Rice",
+              price: "2.50",
+              unit: "kg",
+              isAvailable: true,
+              stockQuantity: 0,
+              categoryId: "category-1",
+              shopId: "shop-1",
+            },
+          ],
+        };
+      }
+      return {};
+    });
+
+    renderWithQuery(<CustomerCatalogue shopId="shop-1" />);
+    await screen.findByText("Rice");
+
+    expect(await screen.findByText(/Out of Stock/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add to cart" })).toBeDisabled();
+  });
+
   it("increases, decreases, and removes cart products", async () => {
     mocks.apiRequest.mockImplementation(async (path: string) => {
       if (path === "/shops/shop-1") {
@@ -224,6 +277,7 @@ describe("CustomerCatalogue", () => {
               price: "2.50",
               unit: "kg",
               isAvailable: true,
+              stockQuantity: 10,
               categoryId: "category-1",
               shopId: "shop-1",
             },
@@ -237,6 +291,7 @@ describe("CustomerCatalogue", () => {
     renderWithQuery(<CustomerCatalogue shopId="shop-1" />);
     await screen.findByText("Rice");
     await user.click(screen.getByRole("button", { name: "Add to cart" }));
+    expect(mocks.notifySuccess).toHaveBeenCalledWith("Rice added to cart.");
     await user.click(
       screen.getByRole("button", { name: "Increase Rice quantity" }),
     );
@@ -251,6 +306,9 @@ describe("CustomerCatalogue", () => {
       "Cart (1 item)",
     );
     await user.click(screen.getByRole("button", { name: "Remove" }));
+    expect(mocks.notifySuccess).toHaveBeenCalledWith(
+      "Rice removed from cart.",
+    );
     expect(screen.getByRole("heading", { name: /Cart/ })).toHaveTextContent(
       "Cart (0 items)",
     );
@@ -282,6 +340,7 @@ describe("CustomerCatalogue", () => {
               price: "2.00",
               unit: "each",
               isAvailable: true,
+              stockQuantity: 10,
               categoryId: "category-1",
               shopId: id,
             },
@@ -349,6 +408,7 @@ describe("CustomerCatalogue", () => {
               price: "2.50",
               unit: "kg",
               isAvailable: true,
+              stockQuantity: 10,
               categoryId: "category-1",
               shopId: "shop-1",
             },
@@ -377,7 +437,7 @@ describe("CustomerCatalogue", () => {
     });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Some cart products are no longer available.",
+      /Some cart products are no longer available/,
     );
     expect(screen.getByTestId("checkout")).toHaveAttribute(
       "data-disabled",
@@ -407,6 +467,7 @@ describe("CustomerCatalogue", () => {
               price: "150",
               unit: "kg",
               isAvailable: true,
+              stockQuantity: 10,
               categoryId: "category-1",
               shopId: "shop-1",
             },

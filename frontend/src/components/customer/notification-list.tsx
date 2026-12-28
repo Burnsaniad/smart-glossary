@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 import type { Notification } from "@/lib/types";
 
 export function NotificationList() {
@@ -19,8 +20,12 @@ export function NotificationList() {
         `/notifications/${id}/read`,
         { method: "PATCH" },
       ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["notifications"] }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      notify.success("Notification marked as read.");
+    },
+    onError: (error) =>
+      notify.error(error, "Could not mark the notification as read."),
   });
 
   return (

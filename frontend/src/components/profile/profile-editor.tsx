@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ErrorState, LoadingState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 import type { User } from "@/lib/types";
 
 const PROFILE_QUERY_KEY = ["auth", "me"];
@@ -31,7 +32,9 @@ export function ProfileEditor() {
       }),
     onSuccess: (data) => {
       queryClient.setQueryData(PROFILE_QUERY_KEY, data);
+      notify.success("Profile updated.");
     },
+    onError: (error) => notify.error(error, "Could not update your profile."),
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -120,17 +123,6 @@ export function ProfileEditor() {
           >
             <div className="space-y-3 sm:col-span-2">
               {validationError && <ErrorState message={validationError} />}
-              {update.isError && (
-                <ErrorState message={update.error.message} />
-              )}
-              {update.isSuccess && (
-                <p
-                  className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"
-                  role="status"
-                >
-                  Profile updated.
-                </p>
-              )}
             </div>
             <label
               className="grid gap-2 text-sm font-semibold text-slate-700"

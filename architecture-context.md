@@ -68,13 +68,15 @@ PostgreSQL + Prisma stores users, shops/staff, categories/products, lists/items,
 - Never accept client-authoritative prices, totals, roles, payment status, or order status.
 
 ## Critical Transactions
-- Order placement: validate shop/product/availability/quantity, load prices, calculate total, create order and item snapshots transactionally.
+- Order placement: validate shop/product/availability/stock, atomically reserve stock with conditional product updates, load prices, calculate total, and create order/item snapshots in one transaction. Reject insufficient stock without creating an order.
+- Inventory release: restore reserved quantities transactionally on shop rejection, customer cancellation before preparation, customer-approved item removal, or cancellation after declining a preparation-time change. Order item edits reserve/release only the quantity delta; completing an order does not change stock again.
+- Budget spending: aggregate `CustomerOrder.total` only for `COMPLETED` orders with `completedAt` inside the UTC budget month. Reuse this rule for checkout budget checks and the customer budget summary; do not create a duplicate spending ledger.
 - QR: issue after acceptance; one-hour validity; replacement revokes prior token; validate expiry/use/revocation/order/staff shop; consume atomically.
 - Payment: QR is not payment; authorized staff confirms cash; record payment and complete order atomically/idempotently.
 - Notifications: persist in-app/email notification rows before dispatch; Resend email calls use an adapter outside DB transactions. In-app covers approved events; email covers acceptance, rejection, ready-for-pickup, and payment-confirmed events; SMS is deferred. Transient email failures retry up to three times with exponential backoff and delivery failures are recorded.
 
 ## Invariants
-Backend is authoritative; one shop per order; approved shops only; owner-only price/availability changes; staff shop-scoped; state transitions enforced server-side; post-preparation changes require customer confirmation; QR one-hour/single-use/replacement; payment separate from QR; completion requires payment; concurrency-safe QR/payment; no AI predictions/recommendations; no external notification call inside DB transaction.
+Backend is authoritative; one shop per order; approved shops only; owner-only price/availability/stock changes; staff shop-scoped; stock reservation uses atomic conditional updates; state transitions enforced server-side; post-preparation changes require customer confirmation; QR one-hour/single-use/replacement; payment separate from QR; completion requires payment; concurrency-safe QR/payment; no AI predictions/recommendations; no external notification call inside DB transaction.
 
 ## Open Architecture Decisions
 Deployment provider and production origins; image storage; unanswered change-request timeout and no-show expiry policies; whether a durable notification outbox is needed for production-scale dispatch. These remain unapproved or unresolved and must not be inferred.

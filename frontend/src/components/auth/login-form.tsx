@@ -3,21 +3,19 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 import { dashboardForRole } from "@/lib/navigation";
 import type { User } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ErrorState } from "@/components/ui/status";
 
 export function LoginForm() {
   const router = useRouter();
-  const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
-    setError("");
     const form = new FormData(event.currentTarget);
     try {
       const data = await apiRequest<{ user: User }>("/auth/login", {
@@ -27,10 +25,12 @@ export function LoginForm() {
           password: String(form.get("password")),
         }),
       });
+      notify.success("Welcome back.");
       router.replace(dashboardForRole(data.user.role));
     } catch (requestError) {
-      setError(
-        requestError instanceof Error ? requestError.message : "Login failed",
+      notify.error(
+        requestError,
+        "Sign in failed. Check your details and try again.",
       );
     } finally {
       setPending(false);
@@ -39,7 +39,6 @@ export function LoginForm() {
 
   return (
     <form className="space-y-5 px-6 py-7 sm:px-8" onSubmit={submit}>
-      {error && <ErrorState message={error} />}
       <label className="block text-sm font-medium text-slate-800">
         Email
         <Input

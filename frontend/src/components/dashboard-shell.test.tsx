@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   auth: vi.fn(),
   apiRequest: vi.fn(),
+  notifyInfo: vi.fn(),
+  notifyError: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -21,6 +23,9 @@ vi.mock("@/hooks/use-auth", () => ({
 
 vi.mock("@/lib/api", () => ({
   apiRequest: mocks.apiRequest,
+}));
+vi.mock("@/lib/toast", () => ({
+  notify: { info: mocks.notifyInfo, error: mocks.notifyError },
 }));
 
 function renderShell(children: ReactNode) {
@@ -54,6 +59,8 @@ describe("DashboardShell", () => {
     renderShell(<DashboardShell role="CUSTOMER" title="Orders"><p>Customer orders</p></DashboardShell>);
 
     expect(screen.getByText("Customer orders")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/customer");
+    expect(screen.getByRole("link", { name: "Shop Directory" })).toHaveAttribute("href", "/customer/shops");
     expect(screen.getByRole("link", { name: "Register Your Shop" })).toHaveAttribute("href", "/customer/register-shop");
     expect(screen.queryByRole("link", { name: "Shop profile" })).not.toBeInTheDocument();
     expect(mocks.replace).not.toHaveBeenCalled();
@@ -130,13 +137,18 @@ describe("DashboardShell", () => {
     },
   );
 
-  it("keeps logout failures visible and allows another attempt", async () => {
+  it("notifies about logout failures and allows another attempt", async () => {
     mocks.auth.mockReturnValue({ user: { role: "CUSTOMER" }, loading: false, error: null, retry: vi.fn() });
     mocks.apiRequest.mockRejectedValueOnce(new Error("Network unavailable"));
     renderShell(<DashboardShell role="CUSTOMER" title="Orders"><p>Customer orders</p></DashboardShell>);
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Network unavailable");
+    await waitFor(() =>
+      expect(mocks.notifyError).toHaveBeenCalledWith(
+        expect.any(Error),
+        "Could not sign out. Please try again.",
+      ),
+    );
     expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
   });
 
@@ -165,5 +177,6 @@ describe("DashboardShell", () => {
     await waitFor(() =>
       expect(mocks.replace).toHaveBeenCalledWith("/login"),
     );
+    expect(mocks.notifyInfo).toHaveBeenCalledWith("You have signed out.");
   });
 });

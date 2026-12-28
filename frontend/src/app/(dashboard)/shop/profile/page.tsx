@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { ErrorState, LoadingState } from "@/components/ui/status";
 import { useShopContext } from "@/hooks/use-shop-context";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 import type { Shop } from "@/lib/types";
 
 export default function ShopProfilePage() {
@@ -25,7 +26,9 @@ export default function ShopProfilePage() {
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["myShops", user?.id] });
+      notify.success("Shop profile updated.");
     },
+    onError: (error) => notify.error(error, "Could not update the shop profile."),
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -63,15 +66,6 @@ export default function ShopProfilePage() {
       {isLoading && <LoadingState />}
       {isError && <ErrorState message={error?.message ?? "Could not load your shops."} />}
       {validationError && <ErrorState message={validationError} />}
-      {update.isError && <ErrorState message={update.error.message} />}
-      {update.isSuccess && (
-        <p
-          className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"
-          role="status"
-        >
-          Shop profile updated.
-        </p>
-      )}
       {selectedShop && (
         <Card>
           <form

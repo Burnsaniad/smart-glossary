@@ -5,9 +5,16 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PendingShops } from "./pending-shops";
 
-const mocks = vi.hoisted(() => ({ apiRequest: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  apiRequest: vi.fn(),
+  notifySuccess: vi.fn(),
+  notifyError: vi.fn(),
+}));
 
 vi.mock("@/lib/api", () => ({ apiRequest: mocks.apiRequest }));
+vi.mock("@/lib/toast", () => ({
+  notify: { success: mocks.notifySuccess, error: mocks.notifyError },
+}));
 
 function renderWithQuery(children: ReactNode) {
   const queryClient = new QueryClient({
@@ -48,6 +55,9 @@ describe("PendingShops", () => {
         "/admin/shops/shop-1/approve",
         { method: "PATCH" },
       ),
+    );
+    await waitFor(() =>
+      expect(mocks.notifySuccess).toHaveBeenCalledWith("Shop approved."),
     );
   });
 

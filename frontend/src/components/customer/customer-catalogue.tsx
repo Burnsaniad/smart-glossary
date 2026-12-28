@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CustomerCheckout } from "@/components/customer-checkout";
@@ -12,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { useCustomerCart } from "@/hooks/use-customer-cart";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 import type { Product, Shop } from "@/lib/types";
 
 const maxOrderQuantity = 100_000;
@@ -19,11 +19,6 @@ const maxOrderQuantity = 100_000;
 interface Category {
   id: string;
   name: string;
-}
-
-interface PlacedOrder {
-  id: string;
-  total: string;
 }
 
 function priceInCents(price: string) {
@@ -39,7 +34,6 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [search, setSearch] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
-  const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
   const { cart, addItem, setItemQuantity, removeItem, clearCart } =
     useCustomerCart();
   const shop = useQuery({
@@ -84,9 +78,12 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
       ),
     [cartProducts.data],
   );
-  const unavailableCartItems =
+  const invalidCartItems =
     cartProducts.data &&
-    cartItems.filter((item) => !availableCartProducts.has(item.productId));
+    cartItems.filter((item) => {
+      const product = availableCartProducts.get(item.productId);
+      return !product || item.quantity > product.stockQuantity;
+    });
   const cartItemCount = cartItems.reduce(
     (count, item) => count + item.quantity,
     0,
@@ -112,12 +109,12 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
   });
 
   function addToCart(product: Product) {
-    if (!product.isAvailable) return;
+    if (!product.isAvailable || product.stockQuantity < 1) return;
     const existingQuantity =
       cart.shopId === shopId ? (cart.items[product.id] ?? 0) : 0;
     const quantity = Math.min(
       quantities[product.id] ?? 1,
-      maxOrderQuantity - existingQuantity,
+      Math.min(maxOrderQuantity, product.stockQuantity) - existingQuantity,
     );
     if (quantity < 1) return;
     if (
@@ -130,7 +127,7 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
       return;
     }
     addItem(shopId, product.id, quantity);
-    setPlacedOrder(null);
+    notify.success(`${product.name} added to cart.`);
   }
 
   return (
@@ -204,7 +201,11 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
         {visibleProducts?.map((product) => {
           const existingQuantity =
             cart.shopId === shopId ? (cart.items[product.id] ?? 0) : 0;
-          const maxAdditionalQuantity = maxOrderQuantity - existingQuantity;
+          const maxAdditionalQuantity = Math.max(
+            0,
+            Math.min(maxOrderQuantity, product.stockQuantity) -
+              existingQuantity,
+          );
           return (
             <Card key={product.id}>
               {product.imageUrl ? (
@@ -238,8 +239,16 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
               <p className="mt-3 font-bold">
                 ৳{product.price} / {product.unit}
               </p>
-              <p className="mt-1 text-sm font-medium text-emerald-800">
-                Available
+              <p
+                className={`mt-1 text-sm font-medium ${
+                  product.stockQuantity > 0
+                    ? "text-emerald-800"
+                    : "text-rose-700"
+                }`}
+              >
+                {product.stockQuantity > 0
+                  ? `Available: ${product.stockQuantity}`
+                  : "Out of Stock"}
               </p>
               <div className="mt-4 flex flex-wrap items-end gap-3">
                 <label className="text-sm font-medium">
@@ -251,6 +260,9 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
                     min="1"
                     max={maxAdditionalQuantity}
                     value={quantities[product.id] ?? 1}
+                    disabled={
+                      product.stockQuantity < 1 || maxAdditionalQuantity < 1
+                    }
                     onChange={(event) =>
                       setQuantities((current) => ({
                         ...current,
@@ -263,7 +275,11 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
                   />
                 </label>
                 <Button
-                  disabled={!product.isAvailable || maxAdditionalQuantity < 1}
+                  disabled={
+                    !product.isAvailable ||
+                    product.stockQuantity < 1 ||
+                    maxAdditionalQuantity < 1
+                  }
                   onClick={() => addToCart(product)}
                 >
                   Add to cart
@@ -282,7 +298,13 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
             </span>
           </h2>
           {cartItems.length > 0 && (
-            <Button variant="secondary" onClick={clearCart}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                clearCart();
+                notify.info("Cart cleared.");
+              }}
+            >
               Clear cart
             </Button>
           )}
@@ -299,10 +321,10 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
             {cartProducts.isError && (
               <ErrorState message={cartProducts.error.message} />
             )}
-            {unavailableCartItems && unavailableCartItems.length > 0 && (
+            {invalidCartItems && invalidCartItems.length > 0 && (
               <p className="mt-2 text-sm text-rose-700" role="alert">
-                Some cart products are no longer available. Remove them to
-                continue.
+                Some cart products are no longer available or quantities exceed
+                current stock. Update or remove them to continue.
               </p>
             )}
             <ul className="mt-3 divide-y divide-slate-200">
@@ -345,7 +367,11 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
                       <Button
                         variant="secondary"
                         aria-label={`Increase ${product?.name ?? "unavailable product"} quantity`}
-                        disabled={!product || item.quantity >= maxOrderQuantity}
+                        disabled={
+                          !product ||
+                          item.quantity >=
+                            Math.min(maxOrderQuantity, product.stockQuantity)
+                        }
                         onClick={() =>
                           setItemQuantity(item.productId, item.quantity + 1)
                         }
@@ -354,7 +380,12 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
                       </Button>
                       <Button
                         variant="secondary"
-                        onClick={() => removeItem(item.productId)}
+                        onClick={() => {
+                          removeItem(item.productId);
+                          notify.success(
+                            `${product?.name ?? "Product"} removed from cart.`,
+                          );
+                        }}
                       >
                         Remove
                       </Button>
@@ -365,7 +396,7 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
             </ul>
             <p className="mt-3 text-right font-semibold">
               Total:{" "}
-              {unavailableCartItems?.length
+              {invalidCartItems?.length
                 ? "Unavailable"
                 : `৳${formatCents(cartTotalCents)}`}
             </p>
@@ -381,24 +412,12 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
             !cartProducts.data ||
             cartProducts.isError ||
             !cartShop.data ||
-            Boolean(unavailableCartItems?.length)
+            Boolean(invalidCartItems?.length)
           }
-          onOrderPlaced={(order) => {
-            setPlacedOrder(order);
+          onOrderPlaced={() => {
             clearCart();
           }}
         />
-      )}
-      {placedOrder && (
-        <p className="mt-4 text-sm text-emerald-800" role="status">
-          Order placed for ৳{placedOrder.total}.{" "}
-          <Link
-            className="font-semibold underline"
-            href={`/customer/orders/${placedOrder.id}`}
-          >
-            View order
-          </Link>
-        </p>
       )}
     </DashboardShell>
   );

@@ -98,7 +98,7 @@ The client questionnaire identifies these as mandatory:
 1. Customer registers or signs in.
 2. Customer browses shops that have been approved by an administrator.
 3. Customer opens a shop and browses its categories and available products.
-4. Product prices and availability shown to the customer come from the backend catalog.
+4. Product prices, availability, and available stock shown to the customer come from the backend catalog.
 
 ### 6.2 Shop registration and approval
 1. An authenticated customer submits a shop name and address, with an optional phone number.

@@ -1,10 +1,10 @@
 import { DashboardShell } from "@/components/dashboard-shell";
-import { CustomerShops } from "@/components/customer/customer-shops";
+import { CustomerAnalyticsDashboard } from "@/components/analytics/analytics-dashboard";
 
-export default function CustomerShopsPage() {
+export default function CustomerDashboardPage() {
   return (
-    <DashboardShell role="CUSTOMER" title="Approved shops">
-      <CustomerShops />
+    <DashboardShell role="CUSTOMER" title="Shopping dashboard">
+      <CustomerAnalyticsDashboard />
     </DashboardShell>
   );
 }

@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ErrorState } from "@/components/ui/status";
+import { getFriendlyErrorMessage, notify } from "@/lib/toast";
 
 interface CheckoutSelection {
   shopId: string;
@@ -61,6 +61,8 @@ export function CustomerCheckout({
       }),
     }),
     onSuccess: setServerQuote,
+    onError: (error) =>
+      notify.error(error, "Could not calculate the current order total."),
   });
   const place = useMutation({
     mutationFn: () =>
@@ -74,19 +76,37 @@ export function CustomerCheckout({
           confirmOverBudget: quote?.budget.isOverBudget === true,
         }),
       }),
-    onSuccess: async ({ order }) => {
+    onMutate: () => notify.loading("Placing your order..."),
+    onSuccess: async ({ order }, _variables, loadingToastId) => {
       onOrderPlaced?.(order);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["budget"] }),
         queryClient.invalidateQueries({ queryKey: ["groceryLists"] }),
         queryClient.invalidateQueries({ queryKey: ["groceryList"] }),
       ]);
+      if (loadingToastId === undefined) {
+        notify.success("Order placed successfully.");
+      } else {
+        notify.update(loadingToastId, "Order placed successfully.", "success");
+      }
     },
-    onError: (error) => {
+    onError: (error, _variables, loadingToastId) => {
       if (error instanceof Error && error.message.includes("monthly budget")) {
         setServerQuote(null);
         preflight.mutate(selection);
+        const message =
+          "Your budget changed. Review the updated total before continuing.";
+        if (loadingToastId === undefined) notify.warning(message);
+        else notify.update(loadingToastId, message, "warning");
+        return;
       }
+      const message = getFriendlyErrorMessage(
+        error,
+        "Could not place your order. Please try again.",
+      );
+      if (loadingToastId === undefined) notify.error(error, message);
+      else notify.update(loadingToastId, message, "error");
     },
   });
 
@@ -123,16 +143,6 @@ export function CustomerCheckout({
           </div>
         </fieldset>
       )}
-      {preflight.isError && (
-        <div className="mt-3">
-          <ErrorState message={preflight.error.message} />
-        </div>
-      )}
-      {place.isError && (
-        <div className="mt-3">
-          <ErrorState message={place.error.message} />
-        </div>
-      )}
       {quote && (
         <div className="mt-4 rounded-lg bg-slate-100 p-4" aria-live="polite">
           <p>
@@ -153,13 +163,12 @@ export function CustomerCheckout({
         </div>
       )}
       {place.data ? (
-        <p className="mt-4 text-sm text-emerald-800" role="status">
-          Order placed for ৳{place.data.order.total}.{" "}
+        <p className="mt-4 text-sm text-emerald-800">
           <Link
             className="font-semibold underline"
             href={`/customer/orders/${place.data.order.id}`}
           >
-            View order
+            View order details
           </Link>
         </p>
       ) : quote ? (

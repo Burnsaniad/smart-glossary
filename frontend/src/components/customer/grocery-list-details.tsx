@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 import type { Product } from "@/lib/types";
 
 interface GroceryListData {
@@ -55,7 +56,9 @@ export function GroceryListDetails({ listId }: { listId: string }) {
       await queryClient.invalidateQueries({
         queryKey: ["groceryList", listId],
       });
+      notify.success("Product added to grocery list.");
     },
+    onError: (error) => notify.error(error, "Could not add that product."),
   });
   const updateItem = useMutation({
     mutationFn: ({ itemId, value }: { itemId: string; value: number }) =>
@@ -63,20 +66,26 @@ export function GroceryListDetails({ listId }: { listId: string }) {
         method: "PATCH",
         body: JSON.stringify({ quantity: value }),
       }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
         queryKey: ["groceryList", listId],
-      }),
+      });
+      notify.success("Grocery list quantity updated.");
+    },
+    onError: (error) => notify.error(error, "Could not update the quantity."),
   });
   const removeItem = useMutation({
     mutationFn: (itemId: string) =>
       apiRequest(`/grocery-lists/${listId}/items/${itemId}`, {
         method: "DELETE",
       }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
         queryKey: ["groceryList", listId],
-      }),
+      });
+      notify.success("Product removed from grocery list.");
+    },
+    onError: (error) => notify.error(error, "Could not remove that product."),
   });
 
   function submit(event: FormEvent) {
@@ -93,18 +102,6 @@ export function GroceryListDetails({ listId }: { listId: string }) {
       {list.isError && <ErrorState message={list.error.message} />}
       {products.isError && (
         <ErrorState message={products.error.message} />
-      )}
-      {(addItem.isError ||
-        updateItem.isError ||
-        removeItem.isError) && (
-        <ErrorState
-          message={
-            addItem.error?.message ??
-            updateItem.error?.message ??
-            removeItem.error?.message ??
-            "Could not update grocery list."
-          }
-        />
       )}
       {list.data?.list && (
         <>

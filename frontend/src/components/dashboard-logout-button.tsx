@@ -4,29 +4,25 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 
 export function DashboardLogoutButton() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
   const queryClient = useQueryClient();
 
   async function logout() {
     setPending(true);
-    setError("");
     try {
       await apiRequest<{ loggedOut: boolean }>("/auth/logout", {
         method: "POST",
       });
       queryClient.removeQueries({ queryKey: ["auth", "me"] });
       queryClient.removeQueries({ queryKey: ["myShops"] });
+      notify.info("You have signed out.");
       router.replace("/login");
     } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Could not sign out.",
-      );
+      notify.error(requestError, "Could not sign out. Please try again.");
     } finally {
       setPending(false);
     }
@@ -41,14 +37,6 @@ export function DashboardLogoutButton() {
       >
         {pending ? "Signing out..." : "Sign out"}
       </button>
-      {error && (
-        <p
-          className="mx-auto max-w-6xl px-4 pb-3 text-sm text-red-700"
-          role="alert"
-        >
-          {error}
-        </p>
-      )}
     </>
   );
 }

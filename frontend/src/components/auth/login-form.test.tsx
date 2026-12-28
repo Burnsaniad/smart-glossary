@@ -6,6 +6,8 @@ import { LoginForm } from "./login-form";
 const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   apiRequest: vi.fn(),
+  notifySuccess: vi.fn(),
+  notifyError: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -14,6 +16,9 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/lib/api", () => ({
   apiRequest: mocks.apiRequest,
+}));
+vi.mock("@/lib/toast", () => ({
+  notify: { success: mocks.notifySuccess, error: mocks.notifyError },
 }));
 
 describe("LoginForm", () => {
@@ -48,6 +53,7 @@ describe("LoginForm", () => {
       }),
     });
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/customer"));
+    expect(mocks.notifySuccess).toHaveBeenCalledWith("Welcome back.");
   });
 
   it("shows API errors and re-enables the submit button", async () => {
@@ -59,7 +65,12 @@ describe("LoginForm", () => {
     await user.type(screen.getByLabelText("Password"), "wrong");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid credentials");
+    await waitFor(() =>
+      expect(mocks.notifyError).toHaveBeenCalledWith(
+        expect.any(Error),
+        "Sign in failed. Check your details and try again.",
+      ),
+    );
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
   });
 });

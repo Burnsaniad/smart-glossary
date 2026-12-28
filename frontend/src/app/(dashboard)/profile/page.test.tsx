@@ -7,10 +7,15 @@ import ProfilePage from "./page";
 
 const mocks = vi.hoisted(() => ({
   apiRequest: vi.fn(),
+  notifySuccess: vi.fn(),
+  notifyError: vi.fn(),
 }));
 
 vi.mock("@/lib/api", () => ({
   apiRequest: mocks.apiRequest,
+}));
+vi.mock("@/lib/toast", () => ({
+  notify: { success: mocks.notifySuccess, error: mocks.notifyError },
 }));
 
 vi.mock("@/components/dashboard-shell", () => ({
@@ -86,7 +91,9 @@ describe("ProfilePage", () => {
       method: "PATCH",
       body: JSON.stringify({ name: "Updated Customer", phone: null }),
     });
-    expect(await screen.findByRole("status")).toHaveTextContent("Profile updated.");
+    await waitFor(() =>
+      expect(mocks.notifySuccess).toHaveBeenCalledWith("Profile updated."),
+    );
     expect(screen.getByDisplayValue("Updated Customer")).toBeVisible();
     expect(screen.getByLabelText("Phone number")).toHaveValue("");
   });
@@ -117,8 +124,11 @@ describe("ProfilePage", () => {
     await screen.findByLabelText("Name");
     await user.click(screen.getByRole("button", { name: "Save profile" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Profile could not be saved",
+    await waitFor(() =>
+      expect(mocks.notifyError).toHaveBeenCalledWith(
+        expect.any(Error),
+        "Could not update your profile.",
+      ),
     );
     await waitFor(() => expect(screen.getByRole("button", { name: "Save profile" })).toBeEnabled());
   });

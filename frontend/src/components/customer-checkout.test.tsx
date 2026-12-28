@@ -12,7 +12,7 @@ describe("CustomerCheckout", () => {
   afterEach(() => cleanup());
   beforeEach(() => vi.clearAllMocks());
 
-  it("uses the backend-priced preflight and reports a successfully placed order", async () => {
+  it("uses the backend-priced preflight and links to the successfully placed order", async () => {
     mocks.apiRequest
       .mockResolvedValueOnce({
         total: "5.00",
@@ -63,9 +63,9 @@ describe("CustomerCheckout", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Place order" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Order placed for ৳5.00.",
-    );
+    expect(
+      await screen.findByRole("link", { name: "View order details" }),
+    ).toHaveAttribute("href", "/customer/orders/order-1");
     expect(mocks.apiRequest).toHaveBeenNthCalledWith(
       2,
       "/orders",

@@ -10,11 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
+import { getFriendlyErrorMessage, notify } from "@/lib/toast";
 
 export default function ShopPickupPage() {
   const { shops, shopId, setShopId, isLoading: shopsLoading, isError: shopsError, error: shopsQueryError, retry } = useShopContext();
   const [orderId, setOrderId] = useState("");
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [verifiedOrderId, setVerifiedOrderId] = useState("");
   const [scanning, setScanning] = useState(false);
@@ -52,13 +52,17 @@ export default function ShopPickupPage() {
       return;
     }
     setError("");
-    setMessage("");
+    const loadingToastId = notify.loading("Verifying pickup...");
     try {
       const data = await apiRequest<{ verified: boolean; orderId: string }>(`/shops/${shopId}/qr/verify`, { method: "POST", body: JSON.stringify(body) });
       setVerifiedOrderId(data.orderId);
-      setMessage("QR pickup verified. Cash payment must still be confirmed separately.");
+      notify.update(loadingToastId, "Pickup order verified.", "info");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Verification failed.");
+      notify.update(
+        loadingToastId,
+        getFriendlyErrorMessage(requestError, "Pickup verification failed."),
+        "error",
+      );
     }
   }
 
@@ -101,14 +105,22 @@ export default function ShopPickupPage() {
 
   async function confirmPayment() {
     setError("");
-    setMessage("");
     setPaymentPending(true);
+    const loadingToastId = notify.loading("Confirming cash payment...");
     try {
       await apiRequest(`/shops/${shopId}/orders/${verifiedOrderId}/payment/confirm`, { method: "POST" });
-      setMessage("Cash payment confirmed. Order completed.");
+      notify.update(
+        loadingToastId,
+        "Cash payment confirmed. Order completed.",
+        "success",
+      );
       setVerifiedOrderId("");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Payment confirmation failed.");
+      notify.update(
+        loadingToastId,
+        getFriendlyErrorMessage(requestError, "Cash payment confirmation failed."),
+        "error",
+      );
     } finally {
       setPaymentPending(false);
     }
@@ -123,7 +135,6 @@ export default function ShopPickupPage() {
           setVerifiedOrderId("");
         }} isLoading={shopsLoading} error={shopsError ? shopsQueryError?.message ?? "Could not load shop access." : undefined} onRetry={retry} />
         {error && <div className="mt-4"><ErrorState message={error} /></div>}
-        {message && <p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{message}</p>}
         <div id="qr-reader" className="mx-auto mt-5 max-w-md" aria-label="QR camera scanner" />
         <div className="mt-4 flex flex-wrap gap-2">
           <Button onClick={() => void startCamera()} disabled={!shopId || scanning}>{scanning ? "Camera running" : "Start camera"}</Button>

@@ -165,6 +165,7 @@ export async function createProduct(
         ...(input.description !== undefined && { description: input.description }),
         price: input.price,
         unit: input.unit,
+        stockQuantity: input.stockQuantity,
         ...(input.isAvailable !== undefined && { isAvailable: input.isAvailable }),
         ...(uploadedImage && {
           imageUrl: uploadedImage.url,
@@ -198,9 +199,11 @@ export async function updateProduct(
 ) {
   if (
     role !== UserRole.SHOP_OWNER &&
-    (input.price !== undefined || input.isAvailable !== undefined)
+    (input.price !== undefined ||
+      input.isAvailable !== undefined ||
+      input.stockQuantity !== undefined)
   ) {
-    throw new ForbiddenError('Only the shop owner can change price or availability');
+    throw new ForbiddenError('Only the shop owner can change price, availability, or stock');
   }
 
   const prisma = getPrisma();
@@ -232,6 +235,7 @@ export async function updateProduct(
         ...(input.description !== undefined && { description: input.description }),
         ...(input.price !== undefined && { price: input.price }),
         ...(input.unit !== undefined && { unit: input.unit }),
+        ...(input.stockQuantity !== undefined && { stockQuantity: input.stockQuantity }),
         ...(input.isAvailable !== undefined && { isAvailable: input.isAvailable }),
         ...(uploadedImage && {
           imageUrl: uploadedImage.url,

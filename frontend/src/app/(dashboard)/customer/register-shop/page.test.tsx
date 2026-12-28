@@ -8,6 +8,8 @@ import RegisterShopPage from "./page";
 const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   apiRequest: vi.fn(),
+  notifySuccess: vi.fn(),
+  notifyError: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -16,6 +18,9 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/lib/api", () => ({
   apiRequest: mocks.apiRequest,
+}));
+vi.mock("@/lib/toast", () => ({
+  notify: { success: mocks.notifySuccess, error: mocks.notifyError },
 }));
 
 const queryClient = new QueryClient({
@@ -83,6 +88,9 @@ describe("RegisterShopPage", () => {
     });
 
     await act(async () => resolveRequest?.());
+    expect(mocks.notifySuccess).toHaveBeenCalledWith(
+      "Shop application submitted.",
+    );
     expect(await screen.findByRole("status")).toHaveTextContent(
       "submitted for admin approval",
     );
@@ -129,8 +137,11 @@ describe("RegisterShopPage", () => {
     await fillRequiredFields(user);
     await user.click(screen.getByRole("button", { name: "Submit for approval" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Registration is unavailable",
+    await waitFor(() =>
+      expect(mocks.notifyError).toHaveBeenCalledWith(
+        expect.any(Error),
+        "Shop registration failed. Please try again.",
+      ),
     );
     expect(screen.getByRole("button", { name: "Submit for approval" })).toBeEnabled();
     await waitFor(() => expect(mocks.apiRequest).toHaveBeenCalledTimes(1));

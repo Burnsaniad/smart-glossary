@@ -42,12 +42,24 @@ const priceSchema = z
     return `${whole}.${fraction.padEnd(2, '0')}`;
   });
 
+const stockQuantitySchema = z
+  .union([
+    z.number().int().nonnegative().max(2147483647),
+    z
+      .string()
+      .trim()
+      .regex(/^(0|[1-9]\d*)$/, 'Available quantity must be a whole number'),
+  ])
+  .transform((value) => (typeof value === 'string' ? Number(value) : value))
+  .pipe(z.number().int().nonnegative().max(2147483647));
+
 export const createProductSchema = z.object({
   categoryId: z.string().trim().min(1),
   name: z.string().trim().min(1).max(150),
   description: z.string().trim().max(1000).nullable().optional(),
   price: priceSchema,
   unit: z.string().trim().min(1).max(30),
+  stockQuantity: stockQuantitySchema,
   isAvailable: z.boolean().optional(),
 });
 
@@ -57,6 +69,7 @@ export const updateProductSchema = z.object({
   description: z.string().trim().max(1000).nullable().optional(),
   price: priceSchema.optional(),
   unit: z.string().trim().min(1).max(30).optional(),
+  stockQuantity: stockQuantitySchema.optional(),
   isAvailable: z
     .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
     .optional(),

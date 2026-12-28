@@ -7,10 +7,12 @@ import { useShopContext } from "@/hooks/use-shop-context";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { ShopContextPicker } from "@/components/shop-context-picker";
 import { Card } from "@/components/ui/card";
+import { OrderStatusBadge } from "@/components/ui/order-status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 import type { CustomerOrder } from "@/lib/types";
 import { partitionShopOrders } from "@/lib/shop-orders";
 
@@ -68,7 +70,17 @@ export function ShopOrdersPage({ mode }: { mode: "active" | "history" }) {
         `/shops/${shopId}/orders/${orderId}/${action}`,
         { method: "PATCH" },
       ),
-    onSuccess: refreshOrders,
+    onSuccess: async (_data, variables) => {
+      await refreshOrders();
+      const messages = {
+        accept: "Order accepted.",
+        reject: "Order rejected.",
+        prepare: "Order preparation started.",
+        ready: "Order marked ready for pickup.",
+      } as const;
+      notify.success(messages[variables.action]);
+    },
+    onError: (error) => notify.error(error, "Could not update the order status."),
   });
   const createChange = useMutation({
     mutationFn: ({
@@ -88,14 +100,20 @@ export function ShopOrdersPage({ mode }: { mode: "active" | "history" }) {
       setUnavailable((current) => ({ ...current, [variables.orderId]: [] }));
       setReasons((current) => ({ ...current, [variables.orderId]: "" }));
       await refreshOrders();
+      notify.success("Customer change request sent.");
     },
+    onError: (error) => notify.error(error, "Could not send the change request."),
   });
   const replaceQr = useMutation({
     mutationFn: (orderId: string) =>
       apiRequest<IssuedQr>(`/shops/${shopId}/orders/${orderId}/qr/replace`, {
         method: "POST",
       }),
-    onSuccess: (qr, orderId) => setReplacementQr({ orderId, qr }),
+    onSuccess: (qr, orderId) => {
+      setReplacementQr({ orderId, qr });
+      notify.success("Pickup QR code replaced.");
+    },
+    onError: (error) => notify.error(error, "Could not replace the pickup QR."),
   });
   const fallbackPartition = partitionShopOrders(orders.data?.orders ?? []);
   const activeOrders =
@@ -111,7 +129,7 @@ export function ShopOrdersPage({ mode }: { mode: "active" | "history" }) {
       <Card key={order.id}>
         <div className="flex flex-wrap justify-between gap-3">
           <p className="font-mono text-xs">{order.id}</p>
-          <strong>{order.status.replaceAll("_", " ")}</strong>
+          <OrderStatusBadge status={order.status} />
         </div>
         {order.customer && (
           <p className="mt-2 text-sm text-slate-700">
@@ -321,16 +339,6 @@ export function ShopOrdersPage({ mode }: { mode: "active" | "history" }) {
       </Card>
       {orders.isLoading && <LoadingState />}
       {orders.isError && <ErrorState message={orders.error.message} />}
-      {(transition.isError || createChange.isError || replaceQr.isError) && (
-        <ErrorState
-          message={
-            transition.error?.message ??
-            createChange.error?.message ??
-            replaceQr.error?.message ??
-            "Could not update order."
-          }
-        />
-      )}
       {orders.data && mode === "active" && (
         <section aria-labelledby="active-orders-heading">
           <h2

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadingState, ErrorState } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
+import { notify } from "@/lib/toast";
 
 interface StaffMembership {
   id: string;
@@ -32,11 +33,17 @@ export default function ShopStaffPage() {
     onSuccess: async () => {
       setEmail("");
       await refresh();
+      notify.success("Staff member assigned.");
     },
+    onError: (error) => notify.error(error, "Could not assign staff access."),
   });
   const remove = useMutation({
     mutationFn: (staffUserId: string) => apiRequest(`/shops/${shopId}/staff/${staffUserId}`, { method: "DELETE" }),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      await refresh();
+      notify.success("Staff access removed.");
+    },
+    onError: (error) => notify.error(error, "Could not remove staff access."),
   });
 
   return (
@@ -54,7 +61,6 @@ export default function ShopStaffPage() {
           <Button type="submit" disabled={!shopId || !email || assign.isPending}>{assign.isPending ? "Assigning..." : "Assign staff"}</Button>
         </form>
       </Card>
-      {(assign.isError || remove.isError) && <ErrorState message={assign.error?.message ?? remove.error?.message ?? "Staff update failed."} />}
       {staff.isLoading && <LoadingState />}
       {staff.isError && <ErrorState message={staff.error.message} />}
       {staff.data?.staff.length === 0 && <p className="text-sm text-slate-600">No staff members are assigned to this shop.</p>}

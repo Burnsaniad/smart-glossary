@@ -38,6 +38,9 @@ describe("CustomerOrdersList", () => {
 
     expect(await screen.findByText("Green Basket")).toBeInTheDocument();
     expect(screen.getByText("1 items · Total ৳500")).toBeInTheDocument();
+    expect(screen.getByText("READY FOR PICKUP")).toHaveClass(
+      "bg-purple-100 text-purple-900",
+    );
     expect(screen.getByRole("link", { name: "View order details and actions" }))
       .toHaveAttribute("href", "/customer/orders/order-1");
   });

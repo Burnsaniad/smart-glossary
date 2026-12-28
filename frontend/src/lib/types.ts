@@ -28,6 +28,7 @@ export interface Product {
   price: string;
   unit: string;
   isAvailable: boolean;
+  stockQuantity: number;
   categoryId: string;
   shopId: string;
   imageUrl?: string | null;
@@ -82,6 +83,64 @@ export interface CustomerOrder {
     expiresAt: string;
   };
   changeRequests?: OrderChangeRequest[];
+}
+
+export type AnalyticsPeriod =
+  | "THIS_MONTH"
+  | "LAST_MONTH"
+  | "LAST_3_MONTHS"
+  | "ALL_TIME";
+
+export interface ShopAnalytics {
+  period: AnalyticsPeriod;
+  summary: {
+    totalOrders: number;
+    completedOrders: number;
+    totalProductsSold: number;
+    totalSalesRevenue: string;
+  };
+  categories: {
+    id: string;
+    name: string;
+    unitsSold: number;
+    amount: string;
+    percentage: number;
+  }[];
+  topCustomers: {
+    id: string;
+    name: string;
+    completedOrders: number;
+    quantityPurchased: number;
+    totalSpent: string;
+  }[];
+}
+
+export interface CustomerAnalytics {
+  period: AnalyticsPeriod;
+  summary: {
+    totalOrders: number;
+    totalProductsPurchased: number;
+    totalAmountSpent: string;
+    mostPurchasedCategory: { id: string; name: string } | null;
+  };
+  monthlyActivity: {
+    month: string;
+    totalSpent: string;
+    completedOrders: number;
+  }[];
+  categories: {
+    id: string;
+    name: string;
+    unitsSold: number;
+    quantityPurchased: number;
+    amount: string;
+    totalSpent: string;
+    percentage: number;
+  }[];
+  recentOrders: Pick<
+    CustomerOrder,
+    "id" | "status" | "total" | "createdAt" | "completedAt"
+  >[];
 }
 
 export interface Notification {

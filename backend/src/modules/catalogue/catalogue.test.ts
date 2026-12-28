@@ -8,6 +8,7 @@ import {
   getPublicProduct,
   updateProduct,
 } from './catalogue.service.js';
+import { createProductSchema, updateProductSchema } from './catalogue.schemas.js';
 
 const mocks = vi.hoisted(() => ({
   shopFindFirst: vi.fn(),
@@ -143,6 +144,7 @@ describe('catalogue management', () => {
         name: 'Apple',
         price: '2.50',
         unit: 'kg',
+        stockQuantity: 0,
       }),
     ).rejects.toBeInstanceOf(UnprocessableEntityError);
   });
@@ -164,9 +166,30 @@ describe('catalogue management', () => {
         name: 'Apple',
         price: '2.50',
         unit: 'kg',
+        stockQuantity: 12,
       }),
     ).resolves.toMatchObject({ name: 'Apple' });
     expect(mocks.uploadProductImage).not.toHaveBeenCalled();
+    expect(mocks.productCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ stockQuantity: 12 }),
+      }),
+    );
+  });
+
+  it('accepts zero and positive whole-number stock but rejects invalid quantities', () => {
+    const product = {
+      categoryId: 'category-1',
+      name: 'Apple',
+      price: '2.50',
+      unit: 'kg',
+    };
+
+    expect(createProductSchema.parse({ ...product, stockQuantity: '0' }).stockQuantity).toBe(0);
+    expect(updateProductSchema.parse({ stockQuantity: '12' }).stockQuantity).toBe(12);
+    for (const stockQuantity of ['-1', '1.5', '1e2', '']) {
+      expect(() => createProductSchema.parse({ ...product, stockQuantity })).toThrow();
+    }
   });
 
   it('creates and stores a Cloudinary image for a product', async () => {
@@ -185,7 +208,13 @@ describe('catalogue management', () => {
     await expect(
       createProduct(
         'shop-1',
-        { categoryId: 'category-1', name: 'Apple', price: '2.50', unit: 'kg' },
+        {
+          categoryId: 'category-1',
+          name: 'Apple',
+          price: '2.50',
+          unit: 'kg',
+          stockQuantity: 0,
+        },
         image,
       ),
     ).resolves.toMatchObject({
@@ -202,7 +231,13 @@ describe('catalogue management', () => {
     await expect(
       createProduct(
         'shop-1',
-        { categoryId: 'category-1', name: 'Apple', price: '2.50', unit: 'kg' },
+        {
+          categoryId: 'category-1',
+          name: 'Apple',
+          price: '2.50',
+          unit: 'kg',
+          stockQuantity: 0,
+        },
         { buffer: Buffer.from('image'), mimetype: 'image/png' },
       ),
     ).rejects.toThrow('Cloudinary upload failed');
@@ -221,20 +256,29 @@ describe('catalogue management', () => {
     await expect(
       createProduct(
         'shop-1',
-        { categoryId: 'category-1', name: 'Apple', price: '2.50', unit: 'kg' },
+        {
+          categoryId: 'category-1',
+          name: 'Apple',
+          price: '2.50',
+          unit: 'kg',
+          stockQuantity: 0,
+        },
         image,
       ),
     ).rejects.toThrow('database persistence failed');
     expect(mocks.deleteProductImage).toHaveBeenCalledWith('new');
   });
 
-  it('allows only owners to change price or availability', async () => {
+  it('allows only owners to change price, availability, or stock', async () => {
     await expect(
       updateProduct('shop-1', 'product-1', UserRole.SHOP_STAFF, { price: '3.00' }),
     ).rejects.toBeInstanceOf(ForbiddenError);
 
     await expect(
       updateProduct('shop-1', 'product-1', UserRole.SHOP_STAFF, { isAvailable: false }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      updateProduct('shop-1', 'product-1', UserRole.SHOP_STAFF, { stockQuantity: 5 }),
     ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
@@ -254,8 +298,14 @@ describe('catalogue management', () => {
       updateProduct('shop-1', 'product-1', UserRole.SHOP_OWNER, {
         price: '3.00',
         isAvailable: false,
+        stockQuantity: 5,
       }),
     ).resolves.toMatchObject({ price: '3.00', isAvailable: false });
+    expect(mocks.productUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ stockQuantity: 5 }),
+      }),
+    );
   });
 
   it('exposes only available products from approved shops', async () => {

@@ -11,9 +11,16 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ShopCataloguePage from "./page";
 
-const mocks = vi.hoisted(() => ({ apiRequest: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  apiRequest: vi.fn(),
+  notifySuccess: vi.fn(),
+  notifyError: vi.fn(),
+}));
 
 vi.mock("@/lib/api", () => ({ apiRequest: mocks.apiRequest }));
+vi.mock("@/lib/toast", () => ({
+  notify: { success: mocks.notifySuccess, error: mocks.notifyError },
+}));
 vi.mock("@/hooks/use-shop-context", () => ({
   useShopContext: () => ({
     user: { role: "SHOP_OWNER" },
@@ -131,6 +138,12 @@ describe("shop catalogue product images", () => {
       },
     );
     fireEvent.change(
+      within(productForm).getByRole("spinbutton", {
+        name: /Available quantity/,
+      }),
+      { target: { value: "8" } },
+    );
+    fireEvent.change(
       within(productForm).getByRole("textbox", { name: "Unit" }),
       {
         target: { value: "kg" },
@@ -156,6 +169,7 @@ describe("shop catalogue product images", () => {
     expect(submission?.[1]?.body).toBeInstanceOf(FormData);
     if (submission?.[1]?.body instanceof FormData) {
       expect(submission[1].body.get("image")).toBe(file);
+      expect(submission[1].body.get("stockQuantity")).toBe("8");
     }
     const uploadingButton = screen.getByRole("button", {
       name: "Uploading product...",
@@ -170,8 +184,10 @@ describe("shop catalogue product images", () => {
     ).toHaveLength(1);
 
     finishCreate?.({});
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Product added successfully.",
+    await waitFor(() =>
+      expect(mocks.notifySuccess).toHaveBeenCalledWith(
+        "Product and image uploaded successfully.",
+      ),
     );
   });
 
@@ -189,7 +205,10 @@ describe("shop catalogue product images", () => {
     );
 
     renderCatalogue();
-    await screen.findByLabelText("Product image (optional)");
+    const image = new File(["png"], "apples.png", { type: "image/png" });
+    fireEvent.change(await screen.findByLabelText("Product image (optional)"), {
+      target: { files: [image] },
+    });
     const productForm = screen
       .getByRole("button", { name: "Create product" })
       .closest("form");
@@ -210,6 +229,12 @@ describe("shop catalogue product images", () => {
       },
     );
     fireEvent.change(
+      within(productForm).getByRole("spinbutton", {
+        name: /Available quantity/,
+      }),
+      { target: { value: "8" } },
+    );
+    fireEvent.change(
       within(productForm).getByRole("textbox", { name: "Unit" }),
       {
         target: { value: "kg" },
@@ -228,8 +253,11 @@ describe("shop catalogue product images", () => {
         expect.objectContaining({ method: "POST" }),
       ),
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Cloudinary is not configured",
+    await waitFor(() =>
+      expect(mocks.notifyError).toHaveBeenCalledWith(
+        expect.any(Error),
+        "Could not save the product or upload its image.",
+      ),
     );
   });
 });

@@ -5,7 +5,7 @@ import { checkMonthlyBudgetSchema, setMonthlyBudgetSchema } from './budget.schem
 import {
   checkMonthlyBudget,
   currentMonth,
-  getMonthlyBudget,
+  getMonthlyBudgetOverview,
   setMonthlyBudget,
 } from './budget.service.js';
 
@@ -25,8 +25,8 @@ export async function setBudget(req: Request, res: Response, next: NextFunction)
 export async function getBudget(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const month = typeof req.params.month === 'string' ? req.params.month : currentMonth();
-    const budget = await getMonthlyBudget(authUser(res).id, month);
-    res.status(200).json(successResponse({ month, budget }));
+    const overview = await getMonthlyBudgetOverview(authUser(res).id, month);
+    res.status(200).json(successResponse(overview));
   } catch (error: unknown) {
     next(error);
   }
