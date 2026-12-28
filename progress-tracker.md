@@ -646,4 +646,13 @@ Complete safe Phase 11 checks without contacting or modifying the configured hos
 
 ### Cloudinary Runtime Configuration Follow-up (2026-12-27)
 - [x] Backend now supports Cloudinary credentials as separate cloud name, API key, and API secret variables as well as `CLOUDINARY_URL`.
-- [ ] Supply the non-secret Cloudinary cloud name and restart the local backend before verifying live uploads. Do not send API secrets in chat.
+- [x] The ignored local `.env` now has a structurally valid Cloudinary URL; restarted the local backend to reload it and confirmed `/health` returns 200. No external Cloudinary upload was performed.
+
+### Customer Product Browsing & Shopping Cart
+- [x] Added customer catalogue search, category filtering, availability display, and empty states using the existing approved-shop catalogue APIs.
+- [x] Added a customer-layout cart that survives navigation between shops, enforces one shop per cart, and requires confirmation before switching shops.
+- [x] Added cart quantity controls, removal/clear actions, item count, product-price-based summary totals, and stale-unavailable-item blocking.
+- [x] Integrated cart checkout with the existing server preflight and order APIs; changing the cart invalidates the displayed server quote, and successful order placement clears the cart.
+- [x] Kept price, shop, and availability authority on the backend. Existing product availability is represented by `isAvailable`; no numeric inventory quantity field exists.
+- [x] Verification: frontend tests (69/69), type-check, lint, production build; backend order price/availability tests (13/13).
+- Note: `grocery-list-manager.test.tsx` failed its empty-state visibility assertion in two isolated runs but passed in subsequent full-suite runs. That unrelated component and test were not changed.

@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CustomerCheckout } from "@/components/customer-checkout";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -9,18 +10,38 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadingState, ErrorState } from "@/components/ui/status";
+import { useCustomerCart } from "@/hooks/use-customer-cart";
 import { apiRequest } from "@/lib/api";
 import type { Product, Shop } from "@/lib/types";
+
+const maxOrderQuantity = 100_000;
 
 interface Category {
   id: string;
   name: string;
 }
 
+interface PlacedOrder {
+  id: string;
+  total: string;
+}
+
+function priceInCents(price: string) {
+  const [whole, fraction = ""] = price.split(".");
+  return Number(whole) * 100 + Number(`${fraction}00`.slice(0, 2));
+}
+
+function formatCents(amount: number) {
+  return `${Math.floor(amount / 100)}.${String(amount % 100).padStart(2, "0")}`;
+}
+
 export function CustomerCatalogue({ shopId }: { shopId: string }) {
   const [quantities, setQuantities] = useState<Record<string, number>>({});
-  const [cart, setCart] = useState<Record<string, number>>({});
+  const [search, setSearch] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
+  const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
+  const { cart, addItem, setItemQuantity, removeItem, clearCart } =
+    useCustomerCart();
   const shop = useQuery({
     queryKey: ["shop", shopId],
     queryFn: () => apiRequest<{ shop: Shop }>(`/shops/${shopId}`),
@@ -37,21 +58,79 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
         products: (Product & { category?: { name: string } })[];
       }>(`/shops/${shopId}/products`),
   });
-  const cartItems = Object.entries(cart).map(([productId, quantity]) => ({
+  const cartItems = Object.entries(cart.items).map(([productId, quantity]) => ({
     productId,
     quantity,
   }));
-  const visibleProducts = products.data?.products.filter(
-    (product) =>
-      !selectedCategoryId || product.categoryId === selectedCategoryId,
+  const cartShop = useQuery({
+    queryKey: ["shop", cart.shopId],
+    enabled: cartItems.length > 0 && Boolean(cart.shopId),
+    queryFn: () => apiRequest<{ shop: Shop }>(`/shops/${cart.shopId}`),
+  });
+  const cartProducts = useQuery({
+    queryKey: ["products", cart.shopId],
+    enabled: cartItems.length > 0 && Boolean(cart.shopId),
+    queryFn: () =>
+      apiRequest<{
+        products: (Product & { category?: { name: string } })[];
+      }>(`/shops/${cart.shopId}/products`),
+  });
+  const availableCartProducts = useMemo(
+    () =>
+      new Map(
+        (cartProducts.data?.products ?? [])
+          .filter((product) => product.isAvailable)
+          .map((product) => [product.id, product]),
+      ),
+    [cartProducts.data],
   );
+  const unavailableCartItems =
+    cartProducts.data &&
+    cartItems.filter((item) => !availableCartProducts.has(item.productId));
+  const cartItemCount = cartItems.reduce(
+    (count, item) => count + item.quantity,
+    0,
+  );
+  const cartTotalCents = cartItems.reduce((total, item) => {
+    const product = availableCartProducts.get(item.productId);
+    return product
+      ? total + priceInCents(product.price) * item.quantity
+      : total;
+  }, 0);
+  const visibleProducts = products.data?.products.filter((product) => {
+    if (!product.isAvailable) return false;
+    if (selectedCategoryId && product.categoryId !== selectedCategoryId) {
+      return false;
+    }
+    const normalizedSearch = search.trim().toLocaleLowerCase();
+    return (
+      !normalizedSearch ||
+      `${product.name} ${product.description ?? ""} ${product.category?.name ?? ""}`
+        .toLocaleLowerCase()
+        .includes(normalizedSearch)
+    );
+  });
 
   function addToCart(product: Product) {
-    const quantity = quantities[product.id] ?? 1;
-    setCart((current) => ({
-      ...current,
-      [product.id]: (current[product.id] ?? 0) + quantity,
-    }));
+    if (!product.isAvailable) return;
+    const existingQuantity =
+      cart.shopId === shopId ? (cart.items[product.id] ?? 0) : 0;
+    const quantity = Math.min(
+      quantities[product.id] ?? 1,
+      maxOrderQuantity - existingQuantity,
+    );
+    if (quantity < 1) return;
+    if (
+      cart.shopId &&
+      cart.shopId !== shopId &&
+      !window.confirm(
+        `Your cart contains items from ${cartShop.data?.shop.name ?? "another shop"}. Clear it and switch to ${shop.data?.shop.name ?? "this shop"}?`,
+      )
+    ) {
+      return;
+    }
+    addItem(shopId, product.id, quantity);
+    setPlacedOrder(null);
   }
 
   return (
@@ -77,6 +156,16 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
           )}
         </Card>
       )}
+      <label className="mb-4 block max-w-sm text-sm font-medium text-slate-800">
+        Search products
+        <Input
+          className="mt-2"
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search by name or category"
+        />
+      </label>
       {categories.isLoading && <LoadingState label="Loading categories..." />}
       {categories.isError && <ErrorState message={categories.error.message} />}
       {categories.data && categories.data.categories.length > 0 && (
@@ -99,121 +188,217 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
       )}
       {products.isLoading && <LoadingState />}
       {products.isError && <ErrorState message={products.error.message} />}
-      {products.data?.products.length === 0 && (
-        <p className="text-sm text-slate-600">
-          No available products in this catalogue.
-        </p>
-      )}
-      {visibleProducts?.length === 0 &&
-        products.data?.products.length !== 0 && (
+      {products.data &&
+        !products.data.products.some((product) => product.isAvailable) && (
           <p className="text-sm text-slate-600">
-            No available products in this category.
+            No available products in this catalogue.
+          </p>
+        )}
+      {visibleProducts?.length === 0 &&
+        products.data?.products.some((product) => product.isAvailable) && (
+          <p className="text-sm text-slate-600">
+            No products match your search and category.
           </p>
         )}
       <div className="grid gap-4 md:grid-cols-2">
-        {visibleProducts?.map((product) => (
-          <Card key={product.id}>
-            {product.imageUrl ? (
-              <Image
-                src={product.imageUrl}
-                alt={product.name}
-                width={640}
-                height={360}
-                unoptimized
-                className="mb-4 h-44 w-full rounded-xl object-cover"
-              />
-            ) : (
-              <div
-                className="mb-4 flex h-44 items-center justify-center rounded-xl bg-emerald-50 text-sm font-medium text-slate-500"
-                aria-label={`No image for ${product.name}`}
-              >
-                No product image
-              </div>
-            )}
-            {product.category?.name && (
-              <p className="text-xs font-medium uppercase text-slate-500">
-                {product.category.name}
-              </p>
-            )}
-            <h2 className="mt-1 font-semibold">{product.name}</h2>
-            {product.description && (
-              <p className="mt-1 text-sm text-slate-600">
-                {product.description}
-              </p>
-            )}
-            <p className="mt-3 font-bold">
-              ৳{product.price} / {product.unit}
-            </p>
-            <div className="mt-4 flex flex-wrap items-end gap-3">
-              <label className="text-sm font-medium">
-                Quantity
-                <Input
-                  className="mt-1 w-28"
-                  type="number"
-                  min="1"
-                  max="100000"
-                  value={quantities[product.id] ?? 1}
-                  onChange={(event) =>
-                    setQuantities((current) => ({
-                      ...current,
-                      [product.id]: Math.max(
-                        1,
-                        Number(event.target.value) || 1,
-                      ),
-                    }))
-                  }
+        {visibleProducts?.map((product) => {
+          const existingQuantity =
+            cart.shopId === shopId ? (cart.items[product.id] ?? 0) : 0;
+          const maxAdditionalQuantity = maxOrderQuantity - existingQuantity;
+          return (
+            <Card key={product.id}>
+              {product.imageUrl ? (
+                <Image
+                  src={product.imageUrl}
+                  alt={product.name}
+                  width={640}
+                  height={360}
+                  unoptimized
+                  className="mb-4 h-44 w-full rounded-xl object-cover"
                 />
-              </label>
-              <Button
-                disabled={!product.isAvailable}
-                onClick={() => addToCart(product)}
-              >
-                Add to cart
-              </Button>
-            </div>
-          </Card>
-        ))}
+              ) : (
+                <div
+                  className="mb-4 flex h-44 items-center justify-center rounded-xl bg-emerald-50 text-sm font-medium text-slate-500"
+                  aria-label={`No image for ${product.name}`}
+                >
+                  No product image
+                </div>
+              )}
+              {product.category?.name && (
+                <p className="text-xs font-medium uppercase text-slate-500">
+                  {product.category.name}
+                </p>
+              )}
+              <h2 className="mt-1 font-semibold">{product.name}</h2>
+              {product.description && (
+                <p className="mt-1 text-sm text-slate-600">
+                  {product.description}
+                </p>
+              )}
+              <p className="mt-3 font-bold">
+                ৳{product.price} / {product.unit}
+              </p>
+              <p className="mt-1 text-sm font-medium text-emerald-800">
+                Available
+              </p>
+              <div className="mt-4 flex flex-wrap items-end gap-3">
+                <label className="text-sm font-medium">
+                  Quantity
+                  <Input
+                    className="mt-1 w-28"
+                    aria-label={`Quantity to add for ${product.name}`}
+                    type="number"
+                    min="1"
+                    max={maxAdditionalQuantity}
+                    value={quantities[product.id] ?? 1}
+                    onChange={(event) =>
+                      setQuantities((current) => ({
+                        ...current,
+                        [product.id]: Math.min(
+                          maxAdditionalQuantity,
+                          Math.max(1, Number(event.target.value) || 1),
+                        ),
+                      }))
+                    }
+                  />
+                </label>
+                <Button
+                  disabled={!product.isAvailable || maxAdditionalQuantity < 1}
+                  onClick={() => addToCart(product)}
+                >
+                  Add to cart
+                </Button>
+              </div>
+            </Card>
+          );
+        })}
       </div>
       <Card className="mt-6">
-        <h2 className="font-semibold">Cart</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold">
+            Cart{" "}
+            <span className="text-sm font-normal text-slate-600">
+              ({cartItemCount} {cartItemCount === 1 ? "item" : "items"})
+            </span>
+          </h2>
+          {cartItems.length > 0 && (
+            <Button variant="secondary" onClick={clearCart}>
+              Clear cart
+            </Button>
+          )}
+        </div>
         {cartItems.length === 0 ? (
           <p className="mt-2 text-sm text-slate-600">
             Add catalogue items to begin an order.
           </p>
         ) : (
-          <ul className="mt-3 divide-y divide-slate-200">
-            {cartItems.map((item) => {
-              const product = products.data?.products.find(
-                (candidate) => candidate.id === item.productId,
-              );
-              return (
-                <li
-                  key={item.productId}
-                  className="flex items-center justify-between gap-3 py-3"
-                >
-                  <span>
-                    {product?.name ?? "Product"} · Quantity {item.quantity}
-                  </span>
-                  <Button
-                    variant="secondary"
-                    onClick={() =>
-                      setCart((current) => {
-                        const next = { ...current };
-                        delete next[item.productId];
-                        return next;
-                      })
-                    }
+          <>
+            <p className="mt-2 text-sm text-slate-600">
+              Shop: {cartShop.data?.shop.name ?? "Loading shop..."}
+            </p>
+            {cartProducts.isError && (
+              <ErrorState message={cartProducts.error.message} />
+            )}
+            {unavailableCartItems && unavailableCartItems.length > 0 && (
+              <p className="mt-2 text-sm text-rose-700" role="alert">
+                Some cart products are no longer available. Remove them to
+                continue.
+              </p>
+            )}
+            <ul className="mt-3 divide-y divide-slate-200">
+              {cartItems.map((item) => {
+                const product = availableCartProducts.get(item.productId);
+                return (
+                  <li
+                    key={item.productId}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
                   >
-                    Remove
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
+                    <div className="min-w-0">
+                      <p className="font-medium">
+                        {product?.name ?? "Unavailable product"}
+                      </p>
+                      {product && (
+                        <p className="text-sm text-slate-600">
+                          ৳{product.price} / {product.unit} · Line total ৳
+                          {formatCents(
+                            priceInCents(product.price) * item.quantity,
+                          )}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        aria-label={`Decrease ${product?.name ?? "unavailable product"} quantity`}
+                        disabled={!product || item.quantity <= 1}
+                        onClick={() =>
+                          setItemQuantity(item.productId, item.quantity - 1)
+                        }
+                      >
+                        -
+                      </Button>
+                      <span
+                        aria-label={`${product?.name ?? "Product"} quantity`}
+                      >
+                        {item.quantity}
+                      </span>
+                      <Button
+                        variant="secondary"
+                        aria-label={`Increase ${product?.name ?? "unavailable product"} quantity`}
+                        disabled={!product || item.quantity >= maxOrderQuantity}
+                        onClick={() =>
+                          setItemQuantity(item.productId, item.quantity + 1)
+                        }
+                      >
+                        +
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={() => removeItem(item.productId)}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-3 text-right font-semibold">
+              Total:{" "}
+              {unavailableCartItems?.length
+                ? "Unavailable"
+                : `৳${formatCents(cartTotalCents)}`}
+            </p>
+          </>
         )}
       </Card>
-      {cartItems.length > 0 && (
-        <CustomerCheckout shopId={shopId} items={cartItems} />
+      {cartItems.length > 0 && cart.shopId && (
+        <CustomerCheckout
+          shopId={cart.shopId}
+          items={cartItems}
+          disabled={
+            cartProducts.isLoading ||
+            !cartProducts.data ||
+            cartProducts.isError ||
+            !cartShop.data ||
+            Boolean(unavailableCartItems?.length)
+          }
+          onOrderPlaced={(order) => {
+            setPlacedOrder(order);
+            clearCart();
+          }}
+        />
+      )}
+      {placedOrder && (
+        <p className="mt-4 text-sm text-emerald-800" role="status">
+          Order placed for ৳{placedOrder.total}.{" "}
+          <Link
+            className="font-semibold underline"
+            href={`/customer/orders/${placedOrder.id}`}
+          >
+            View order
+          </Link>
+        </p>
       )}
     </DashboardShell>
   );

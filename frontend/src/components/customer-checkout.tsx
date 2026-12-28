@@ -25,22 +25,42 @@ interface PreflightResult {
   };
 }
 
+interface PlacedOrder {
+  id: string;
+  total: string;
+}
+
+interface ServerQuote {
+  selectionKey: string;
+  result: PreflightResult;
+}
+
 export function CustomerCheckout({
   shopId,
   items,
   sourceGroceryListId,
   disabled = false,
-}: CheckoutSelection & { disabled?: boolean }) {
+  onOrderPlaced,
+}: CheckoutSelection & {
+  disabled?: boolean;
+  onOrderPlaced?: (order: PlacedOrder) => void;
+}) {
   const [listChoice, setListChoice] = useState<"KEEP" | "CLEAR">("KEEP");
-  const [quote, setQuote] = useState<PreflightResult | null>(null);
+  const [serverQuote, setServerQuote] = useState<ServerQuote | null>(null);
+  const selection = { shopId, items, sourceGroceryListId };
+  const selectionKey = JSON.stringify(selection);
+  const quote =
+    serverQuote?.selectionKey === selectionKey ? serverQuote.result : null;
   const queryClient = useQueryClient();
   const preflight = useMutation({
-    mutationFn: () =>
-      apiRequest<PreflightResult>("/orders/preflight", {
+    mutationFn: async (currentSelection: CheckoutSelection) => ({
+      selectionKey: JSON.stringify(currentSelection),
+      result: await apiRequest<PreflightResult>("/orders/preflight", {
         method: "POST",
-        body: JSON.stringify({ shopId, items, sourceGroceryListId }),
+        body: JSON.stringify(currentSelection),
       }),
-    onSuccess: setQuote,
+    }),
+    onSuccess: setServerQuote,
   });
   const place = useMutation({
     mutationFn: () =>
@@ -54,7 +74,8 @@ export function CustomerCheckout({
           confirmOverBudget: quote?.budget.isOverBudget === true,
         }),
       }),
-    onSuccess: async () => {
+    onSuccess: async ({ order }) => {
+      onOrderPlaced?.(order);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["orders"] }),
         queryClient.invalidateQueries({ queryKey: ["groceryLists"] }),
@@ -63,8 +84,8 @@ export function CustomerCheckout({
     },
     onError: (error) => {
       if (error instanceof Error && error.message.includes("monthly budget")) {
-        setQuote(null);
-        preflight.mutate();
+        setServerQuote(null);
+        preflight.mutate(selection);
       }
     },
   });
@@ -72,50 +93,96 @@ export function CustomerCheckout({
   const isPending = preflight.isPending || place.isPending;
   return (
     <Card className="mt-5">
-      <h2 className="font-semibold">{sourceGroceryListId ? "Checkout this list" : "Checkout cart"}</h2>
+      <h2 className="font-semibold">
+        {sourceGroceryListId ? "Checkout this list" : "Checkout cart"}
+      </h2>
       {sourceGroceryListId && (
         <fieldset className="mt-3">
-          <legend className="text-sm font-medium">After ordering, should we keep or clear this list?</legend>
+          <legend className="text-sm font-medium">
+            After ordering, should we keep or clear this list?
+          </legend>
           <div className="mt-2 flex flex-wrap gap-4">
             <label className="flex min-h-11 items-center gap-2 text-sm">
-              <input type="radio" name={`list-choice-${sourceGroceryListId}`} checked={listChoice === "KEEP"} onChange={() => setListChoice("KEEP")} />
+              <input
+                type="radio"
+                name={`list-choice-${sourceGroceryListId}`}
+                checked={listChoice === "KEEP"}
+                onChange={() => setListChoice("KEEP")}
+              />
               Keep list
             </label>
             <label className="flex min-h-11 items-center gap-2 text-sm">
-              <input type="radio" name={`list-choice-${sourceGroceryListId}`} checked={listChoice === "CLEAR"} onChange={() => setListChoice("CLEAR")} />
+              <input
+                type="radio"
+                name={`list-choice-${sourceGroceryListId}`}
+                checked={listChoice === "CLEAR"}
+                onChange={() => setListChoice("CLEAR")}
+              />
               Clear list after successful order
             </label>
           </div>
         </fieldset>
       )}
-      {preflight.isError && <div className="mt-3"><ErrorState message={preflight.error.message} /></div>}
-      {place.isError && <div className="mt-3"><ErrorState message={place.error.message} /></div>}
+      {preflight.isError && (
+        <div className="mt-3">
+          <ErrorState message={preflight.error.message} />
+        </div>
+      )}
+      {place.isError && (
+        <div className="mt-3">
+          <ErrorState message={place.error.message} />
+        </div>
+      )}
       {quote && (
         <div className="mt-4 rounded-lg bg-slate-100 p-4" aria-live="polite">
-          <p>Server-calculated estimate: <strong>৳{quote.total}</strong></p>
+          <p>
+            Server-calculated estimate: <strong>৳{quote.total}</strong>
+          </p>
           {quote.budget.budgetConfigured && (
             <p className="mt-1 text-sm text-slate-700">
-              Monthly budget remaining after this order: ৳{quote.budget.remainingAfterEstimate}
+              Monthly budget remaining after this order: ৳
+              {quote.budget.remainingAfterEstimate}
             </p>
           )}
           {quote.budget.isOverBudget && (
             <p className="mt-2 text-sm font-medium text-amber-900" role="alert">
-              This order is over your monthly budget. Choosing the button below confirms you want to proceed.
+              This order is over your monthly budget. Choosing the button below
+              confirms you want to proceed.
             </p>
           )}
         </div>
       )}
       {place.data ? (
         <p className="mt-4 text-sm text-emerald-800" role="status">
-          Order placed for ৳{place.data.order.total}. <Link className="font-semibold underline" href={`/customer/orders/${place.data.order.id}`}>View order</Link>
+          Order placed for ৳{place.data.order.total}.{" "}
+          <Link
+            className="font-semibold underline"
+            href={`/customer/orders/${place.data.order.id}`}
+          >
+            View order
+          </Link>
         </p>
       ) : quote ? (
-        <Button className="mt-4" disabled={isPending || disabled} onClick={() => place.mutate()}>
-          {place.isPending ? "Placing order..." : quote.budget.isOverBudget ? "Confirm over-budget order" : "Place order"}
+        <Button
+          className="mt-4"
+          disabled={isPending || disabled}
+          onClick={() => place.mutate()}
+        >
+          {place.isPending
+            ? "Placing order..."
+            : quote.budget.isOverBudget
+              ? "Confirm over-budget order"
+              : "Place order"}
         </Button>
       ) : (
-        <Button className="mt-4" disabled={isPending || disabled} onClick={() => preflight.mutate()}>
-          {preflight.isPending ? "Checking current prices..." : "Review server-priced total"}
+        <Button
+          className="mt-4"
+          disabled={isPending || disabled}
+          onClick={() => preflight.mutate(selection)}
+        >
+          {preflight.isPending
+            ? "Checking current prices..."
+            : "Review server-priced total"}
         </Button>
       )}
     </Card>
