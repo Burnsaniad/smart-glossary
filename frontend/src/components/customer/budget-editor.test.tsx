@@ -167,13 +167,15 @@ describe("BudgetEditor", () => {
     const monthInput = screen.getByLabelText("Budget month");
     fireEvent.change(monthInput, { target: { value: "2027-01" } });
 
-    expect(
-      await screen.findByText("No budget has been set for 2027-01."),
-    ).toBeVisible();
-    expect(screen.getByText("Set a budget to see what remains.")).toBeVisible();
-    expect(
-      screen.getByText("No orders were placed or completed in 2027-01."),
-    ).toBeVisible();
+    await waitFor(() => {
+      expect(
+        screen.getByText("No budget has been set for 2027-01."),
+      ).toBeVisible();
+      expect(screen.getByText("Set a budget to see what remains.")).toBeVisible();
+      expect(
+        screen.getByText("No orders were placed or completed in 2027-01."),
+      ).toBeVisible();
+    });
   });
 
   it("refreshes the summary after order completion", async () => {
@@ -201,13 +203,15 @@ describe("BudgetEditor", () => {
     });
 
     const { queryClient } = renderWithQuery(<BudgetEditor />);
-    expect(await screen.findByText("৳0.00")).toBeVisible();
+    await waitFor(() => expect(screen.getByText("৳0.00")).toBeVisible());
     await act(async () => {
       await queryClient.invalidateQueries({ queryKey: ["budget", "current"] });
     });
 
-    expect(await screen.findByText("৳60.00")).toBeVisible();
-    expect(screen.getByText("৳40.00")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByText("৳60.00")).toBeVisible();
+      expect(screen.getByText("৳40.00")).toBeVisible();
+    });
   });
 
   it("paginates longer order history", async () => {

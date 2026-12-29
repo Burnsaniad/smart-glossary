@@ -132,4 +132,63 @@ describe("CustomerCheckout", () => {
       screen.getByRole("button", { name: "Review server-priced total" }),
     ).toBeEnabled();
   });
+
+  it("formats negative remaining budget and requires confirmation when over budget", async () => {
+    mocks.apiRequest
+      .mockResolvedValueOnce({
+        total: "900.00",
+        budget: {
+          budgetConfigured: true,
+          budgetAmount: "500.00",
+          spentAmount: "0.00",
+          remainingAfterEstimate: "-400.00",
+          isOverBudget: true,
+          requiresConfirmation: true,
+        },
+      })
+      .mockResolvedValueOnce({
+        order: { id: "order-2", total: "900.00" },
+      });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const user = userEvent.setup();
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <CustomerCheckout
+          shopId="shop-1"
+          sourceGroceryListId="list-1"
+          selectionVersion="v1"
+        />
+      </QueryClientProvider>,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Review server-priced total" }),
+    );
+    expect(
+      await screen.findByText(/Monthly budget remaining after this order:/),
+    ).toHaveTextContent("Monthly budget remaining after this order: -৳400.00");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This order is over your monthly budget.",
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Confirm over-budget order" }),
+    );
+    expect(mocks.apiRequest).toHaveBeenNthCalledWith(
+      2,
+      "/orders",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          shopId: "shop-1",
+          sourceGroceryListId: "list-1",
+          sourceListChoice: "KEEP",
+          confirmOverBudget: true,
+        }),
+      }),
+    );
+  });
 });

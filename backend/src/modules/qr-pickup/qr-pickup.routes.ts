@@ -29,6 +29,7 @@ qrPickupRouter.post(
 );
 
 export const shopQrPickupRouter = Router();
+shopQrPickupRouter.use('/shops', qrPickupLimiter);
 
 shopQrPickupRouter.post(
   '/shops/:shopId/orders/:orderId/qr/replace',

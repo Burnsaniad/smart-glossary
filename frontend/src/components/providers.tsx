@@ -15,15 +15,15 @@ export function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       {children}
       <ToastContainer
-        position="top-center"
+        position="bottom-right"
         autoClose={3000}
         closeButton
         closeOnClick
         draggable
         hideProgressBar={false}
         newestOnTop
-        pauseOnFocusLoss
-        pauseOnHover
+        pauseOnFocusLoss={false}
+        pauseOnHover={false}
         theme="light"
         limit={4}
         toastClassName="!rounded-xl !border !border-emerald-100 !bg-white !text-slate-900 !shadow-lg"

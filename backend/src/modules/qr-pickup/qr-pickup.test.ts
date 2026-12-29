@@ -193,7 +193,12 @@ describe('QR pickup', () => {
       revokedAt: null,
       consumedAt: null,
       expiresAt: new Date(Date.now() + 60000),
-      order: { id: 'order-1', shopId: 'shop-1', status: OrderStatus.READY_FOR_PICKUP },
+      order: {
+        id: 'order-1',
+        shopId: 'shop-1',
+        status: OrderStatus.READY_FOR_PICKUP,
+        total: { toString: () => '150.00' },
+      },
     });
     mocks.qrUpdateMany.mockResolvedValue({ count: 1 });
 
@@ -220,13 +225,47 @@ describe('QR pickup', () => {
       revokedAt: null,
       consumedAt: null,
       expiresAt: new Date(Date.now() + 60000),
-      order: { id: 'order-1', shopId: 'shop-1', status: OrderStatus.READY_FOR_PICKUP },
+      order: {
+        id: 'order-1',
+        shopId: 'shop-1',
+        status: OrderStatus.READY_FOR_PICKUP,
+        total: { toString: () => '150.00' },
+      },
     });
     mocks.qrUpdateMany.mockResolvedValue({ count: 1 });
 
     await expect(verifyQrPickup(staff, 'shop-1', { orderId: 'order-1' })).resolves.toMatchObject({
       verified: true,
+      orderTotal: '150.00',
+      paymentConfirmed: false,
     });
+  });
+
+  it('rejects manual order-ID fallback when the QR was already consumed', async () => {
+    mocks.staffFindUnique.mockResolvedValue({ shopId: 'shop-1' });
+    mocks.shopFindUnique.mockResolvedValue({
+      id: 'shop-1',
+      ownerId: 'owner-1',
+      status: ShopStatus.APPROVED,
+    });
+    mocks.qrFindFirst.mockResolvedValue({
+      id: 'qr-1',
+      orderId: 'order-1',
+      isActive: false,
+      revokedAt: null,
+      consumedAt: new Date(),
+      expiresAt: new Date(Date.now() + 60000),
+      order: {
+        id: 'order-1',
+        shopId: 'shop-1',
+        status: OrderStatus.READY_FOR_PICKUP,
+        total: { toString: () => '150.00' },
+      },
+    });
+
+    await expect(verifyQrPickup(staff, 'shop-1', { orderId: 'order-1' })).rejects.toBeInstanceOf(
+      ConflictError,
+    );
   });
 
   it('rejects expired, reused, wrong-shop, and invalid-state QR pickups', async () => {

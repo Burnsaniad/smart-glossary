@@ -53,7 +53,7 @@ export async function confirmCashPayment(user: AuthenticatedUser, shopId: string
 
   const prisma = getPrisma();
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const order = await tx.customerOrder.findFirst({
       where: { id: orderId, shopId },
       select: { id: true, shopId: true, customerId: true, status: true, total: true },
@@ -118,29 +118,34 @@ export async function confirmCashPayment(user: AuthenticatedUser, shopId: string
       },
     });
 
-    const result = {
-      payment,
-      order: {
-        id: order.id,
-        status: OrderStatus.COMPLETED,
-        completedAt: confirmedAt,
+    return {
+      customerId: order.customerId,
+      response: {
+        payment,
+        order: {
+          id: order.id,
+          status: OrderStatus.COMPLETED,
+          completedAt: confirmedAt,
+        },
       },
     };
-    void emitNotificationEvent({
-      orderId,
-      type: NotificationType.PAYMENT_CONFIRMED,
-      title: 'Payment confirmed',
-      message: 'Your cash payment was confirmed and the order is completed.',
-      recipientUserIds: [order.customerId],
-      emailRecipientIds: [order.customerId],
-    });
-    void emitNotificationEvent({
-      orderId,
-      type: NotificationType.ORDER_COMPLETED,
-      title: 'Order completed',
-      message: 'Your order pickup is complete.',
-      recipientUserIds: [order.customerId],
-    });
-    return result;
   });
+
+  void emitNotificationEvent({
+    orderId,
+    type: NotificationType.PAYMENT_CONFIRMED,
+    title: 'Payment confirmed',
+    message: 'Your cash payment was confirmed and the order is completed.',
+    recipientUserIds: [result.customerId],
+    emailRecipientIds: [result.customerId],
+  });
+  void emitNotificationEvent({
+    orderId,
+    type: NotificationType.ORDER_COMPLETED,
+    title: 'Order completed',
+    message: 'Your order pickup is complete.',
+    recipientUserIds: [result.customerId],
+  });
+
+  return result.response;
 }

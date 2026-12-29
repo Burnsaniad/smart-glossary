@@ -248,9 +248,9 @@ export async function verifyQrPickup(
       });
     } else if (input.orderId !== undefined) {
       qrPickup = await tx.qRPickup.findFirst({
-        where: { orderId: input.orderId, isActive: true },
+        where: { orderId: input.orderId },
         include: { order: true },
-        orderBy: { issuedAt: 'desc' },
+        orderBy: [{ isActive: 'desc' }, { issuedAt: 'desc' }],
       });
     }
 
@@ -288,6 +288,7 @@ export async function verifyQrPickup(
     return {
       verified: true,
       orderId: qrPickup.orderId,
+      orderTotal: qrPickup.order.total.toString(),
       verifiedAt: now,
       paymentConfirmed: false,
     };
