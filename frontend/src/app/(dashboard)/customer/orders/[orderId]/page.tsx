@@ -117,7 +117,6 @@ function CustomerOrderContent() {
 
   useEffect(() => {
     if (!activeExpiresAt) return;
-    setNowMs(Date.now());
     const intervalId = window.setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
