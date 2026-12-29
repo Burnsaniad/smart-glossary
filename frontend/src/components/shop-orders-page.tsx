@@ -70,8 +70,24 @@ export function ShopOrdersPage({ mode }: { mode: "active" | "history" }) {
         `/shops/${shopId}/orders/${orderId}/${action}`,
         { method: "PATCH" },
       ),
-    onSuccess: async (_data, variables) => {
-      await refreshOrders();
+    onSuccess: ({ order }, variables) => {
+      queryClient.setQueryData<{
+        orders: CustomerOrder[];
+        activeOrders?: CustomerOrder[];
+        historyOrders?: CustomerOrder[];
+      }>(["shopOrders", shopId], (current) => {
+        if (!current) return current;
+        const nextOrders = current.orders.map((existing) =>
+          existing.id === order.id ? { ...existing, ...order } : existing,
+        );
+        const partitioned = partitionShopOrders(nextOrders);
+        return {
+          orders: nextOrders,
+          activeOrders: partitioned.activeOrders,
+          historyOrders: partitioned.historyOrders,
+        };
+      });
+      void refreshOrders();
       const messages = {
         accept: "Order accepted.",
         reject: "Order rejected.",
@@ -120,6 +136,10 @@ export function ShopOrdersPage({ mode }: { mode: "active" | "history" }) {
     orders.data?.activeOrders ?? fallbackPartition.activeOrders;
   const historyOrders =
     orders.data?.historyOrders ?? fallbackPartition.historyOrders;
+
+  const pendingOrderId = transition.isPending
+    ? transition.variables?.orderId
+    : undefined;
 
   const renderOrderCard = (order: CustomerOrder) => {
     const pendingChange =
@@ -229,7 +249,7 @@ export function ShopOrdersPage({ mode }: { mode: "active" | "history" }) {
             {order.status === "PENDING" && (
               <>
                 <Button
-                  disabled={transition.isPending}
+                  disabled={pendingOrderId === order.id}
                   onClick={() =>
                     transition.mutate({ orderId: order.id, action: "accept" })
                   }
@@ -238,7 +258,7 @@ export function ShopOrdersPage({ mode }: { mode: "active" | "history" }) {
                 </Button>
                 <Button
                   variant="danger"
-                  disabled={transition.isPending}
+                  disabled={pendingOrderId === order.id}
                   onClick={() =>
                     transition.mutate({ orderId: order.id, action: "reject" })
                   }
@@ -249,7 +269,7 @@ export function ShopOrdersPage({ mode }: { mode: "active" | "history" }) {
             )}
             {order.status === "ACCEPTED" && (
               <Button
-                disabled={transition.isPending}
+                disabled={pendingOrderId === order.id}
                 onClick={() =>
                   transition.mutate({ orderId: order.id, action: "prepare" })
                 }
@@ -290,7 +310,7 @@ export function ShopOrdersPage({ mode }: { mode: "active" | "history" }) {
                   Request removal of unavailable items
                 </Button>
                 <Button
-                  disabled={transition.isPending || pendingChange}
+                  disabled={pendingOrderId === order.id || pendingChange}
                   onClick={() =>
                     transition.mutate({ orderId: order.id, action: "ready" })
                   }

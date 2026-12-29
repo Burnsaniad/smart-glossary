@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CustomerOrdersList } from "./customer-orders-list";
@@ -37,7 +37,7 @@ describe("CustomerOrdersList", () => {
     renderWithQuery(<CustomerOrdersList />);
 
     expect(await screen.findByText("Green Basket")).toBeInTheDocument();
-    expect(screen.getByText("1 items · Total ৳500")).toBeInTheDocument();
+    expect(screen.getByText("1 item · Total ৳500")).toBeInTheDocument();
     expect(screen.getByText("READY FOR PICKUP")).toHaveClass(
       "bg-purple-100 text-purple-900",
     );
@@ -48,6 +48,6 @@ describe("CustomerOrdersList", () => {
   it("renders the empty state", async () => {
     mocks.apiRequest.mockResolvedValue({ orders: [] });
     renderWithQuery(<CustomerOrdersList />);
-    expect(await screen.findByText("No orders yet.")).toBeVisible();
+    await waitFor(() => expect(screen.getByText("No orders yet.")).toBeVisible());
   });
 });

@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 import Image from "next/image";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Card } from "@/components/ui/card";
@@ -26,11 +26,21 @@ interface IssuedQr {
   qrCodeDataUrl: string;
 }
 
+function formatRemainingTime(expiresAtIso: string, nowMs: number) {
+  const remainingMs = new Date(expiresAtIso).getTime() - nowMs;
+  if (Number.isNaN(remainingMs) || remainingMs <= 0) return null;
+  const totalSeconds = Math.floor(remainingMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+}
+
 function CustomerOrderContent() {
   const { orderId } = useParams<{ orderId: string }>();
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [newProductId, setNewProductId] = useState("");
   const [issuedQr, setIssuedQr] = useState<IssuedQr | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const queryClient = useQueryClient();
   const order = useQuery({
     queryKey: ["order", orderId],
@@ -99,6 +109,23 @@ function CustomerOrderContent() {
   });
 
   const currentOrder = order.data?.order;
+  const activeExpiresAt =
+    issuedQr?.qrPickup.expiresAt ??
+    (qr.data?.qrPickup?.isActive && !qr.data.qrPickup.revokedAt && !qr.data.qrPickup.consumedAt
+      ? qr.data.qrPickup.expiresAt
+      : null);
+
+  useEffect(() => {
+    if (!activeExpiresAt) return;
+    const intervalId = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [activeExpiresAt]);
+
+  const remainingCountdown = activeExpiresAt
+    ? formatRemainingTime(activeExpiresAt, nowMs)
+    : null;
   const canEdit = currentOrder?.status === "PENDING" || currentOrder?.status === "ACCEPTED";
   const editableItems = currentOrder?.items.map((item) => {
     const product = products.data?.products.find((candidate) => candidate.id === item.productId);
@@ -183,11 +210,21 @@ function CustomerOrderContent() {
               {issuedQr ? (
                 <div className="mt-3">
                   <Image className="mx-auto h-64 w-64" src={issuedQr.qrCodeDataUrl} width={256} height={256} alt="Your secure pickup QR code" unoptimized />
-                  <p className="text-center text-sm">Valid until {new Date(issuedQr.qrPickup.expiresAt).toLocaleString()}</p>
+                  <p className="mt-2 text-center text-sm">
+                    {remainingCountdown
+                      ? `Valid for ${remainingCountdown} (until ${new Date(issuedQr.qrPickup.expiresAt).toLocaleString()})`
+                      : `QR expired at ${new Date(issuedQr.qrPickup.expiresAt).toLocaleString()}.`}
+                  </p>
                 </div>
               ) : qr.data?.qrPickup ? (
                 <p className="mt-2 text-sm text-slate-600">
-                  {qr.data.qrPickup.consumedAt ? "QR verified. Shop staff must still confirm cash payment." : qr.data.qrPickup.isActive && !qr.data.qrPickup.revokedAt ? `QR issued. Expires ${new Date(qr.data.qrPickup.expiresAt).toLocaleString()}.` : "The prior QR is inactive."}
+                  {qr.data.qrPickup.consumedAt
+                    ? "QR verified. Shop staff must still confirm cash payment."
+                    : qr.data.qrPickup.isActive && !qr.data.qrPickup.revokedAt
+                      ? remainingCountdown
+                        ? `QR issued. Expires in ${remainingCountdown} (${new Date(qr.data.qrPickup.expiresAt).toLocaleString()}).`
+                        : `QR expired at ${new Date(qr.data.qrPickup.expiresAt).toLocaleString()}.`
+                      : "The prior QR is inactive."}
                 </p>
               ) : <p className="mt-2 text-sm text-slate-600">No QR has been issued.</p>}
               {qr.data?.canReplace && (

@@ -2,6 +2,8 @@ import { CustomerCatalogue } from "@/components/customer/customer-catalogue";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Suspense } from "react";
 
+export const instant = false;
+
 async function CustomerCatalogueContent({
   params,
 }: {

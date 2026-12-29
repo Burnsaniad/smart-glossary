@@ -205,6 +205,9 @@ export function GroceryListDetails({ listId }: { listId: string }) {
             <CustomerCheckout
               shopId={shopId}
               sourceGroceryListId={listId}
+              selectionVersion={JSON.stringify(
+                list.data.list.items.map((item) => [item.productId, item.quantity]),
+              )}
             />
           )}
         </>

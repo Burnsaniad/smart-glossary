@@ -66,7 +66,33 @@ describe("ShopOrdersPage notifications", () => {
     });
   });
 
-  it("notifies after a shop accepts an order", async () => {
+  it("notifies after a shop accepts an order and immediately enables Start preparation", async () => {
+    const pendingOrder = {
+      id: "order-1",
+      status: "PENDING",
+      total: "500.00",
+      items: [],
+    };
+    const acceptedOrder = {
+      ...pendingOrder,
+      status: "ACCEPTED",
+    };
+    let currentOrder = pendingOrder;
+    mocks.apiRequest.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/shops/shop-1/orders" && !init) {
+        return {
+          orders: [currentOrder],
+          activeOrders: [currentOrder],
+          historyOrders: [],
+        };
+      }
+      if (path === "/shops/shop-1/orders/order-1/accept") {
+        currentOrder = acceptedOrder;
+        return { order: acceptedOrder };
+      }
+      return { order: acceptedOrder };
+    });
+
     const user = userEvent.setup();
     renderPage();
 
@@ -81,5 +107,8 @@ describe("ShopOrdersPage notifications", () => {
     await waitFor(() =>
       expect(mocks.notifySuccess).toHaveBeenCalledWith("Order accepted."),
     );
+    expect(
+      await screen.findByRole("button", { name: "Start preparation" }),
+    ).toBeEnabled();
   });
 });

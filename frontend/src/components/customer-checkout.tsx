@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/api";
+import { ApiRequestError, apiRequest } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getFriendlyErrorMessage, notify } from "@/lib/toast";
@@ -22,7 +22,12 @@ interface PreflightResult {
     spentAmount: string;
     remainingAfterEstimate: string;
     isOverBudget: boolean;
+    requiresConfirmation?: boolean;
   };
+}
+
+function formatSignedCurrency(amount: string) {
+  return amount.startsWith("-") ? `-৳${amount.slice(1)}` : `৳${amount}`;
 }
 
 interface PlacedOrder {
@@ -39,22 +44,27 @@ export function CustomerCheckout({
   shopId,
   items,
   sourceGroceryListId,
+  selectionVersion,
   disabled = false,
   onOrderPlaced,
 }: CheckoutSelection & {
+  selectionVersion?: string;
   disabled?: boolean;
   onOrderPlaced?: (order: PlacedOrder) => void;
 }) {
   const [listChoice, setListChoice] = useState<"KEEP" | "CLEAR">("KEEP");
   const [serverQuote, setServerQuote] = useState<ServerQuote | null>(null);
   const selection = { shopId, items, sourceGroceryListId };
-  const selectionKey = JSON.stringify(selection);
+  const selectionKey = JSON.stringify({ ...selection, selectionVersion });
   const quote =
     serverQuote?.selectionKey === selectionKey ? serverQuote.result : null;
+  const requiresOverBudgetConfirmation = quote
+    ? (quote.budget.requiresConfirmation ?? quote.budget.isOverBudget)
+    : false;
   const queryClient = useQueryClient();
   const preflight = useMutation({
     mutationFn: async (currentSelection: CheckoutSelection) => ({
-      selectionKey: JSON.stringify(currentSelection),
+      selectionKey: JSON.stringify({ ...currentSelection, selectionVersion }),
       result: await apiRequest<PreflightResult>("/orders/preflight", {
         method: "POST",
         body: JSON.stringify(currentSelection),
@@ -73,7 +83,7 @@ export function CustomerCheckout({
           items,
           sourceGroceryListId,
           ...(sourceGroceryListId ? { sourceListChoice: listChoice } : {}),
-          confirmOverBudget: quote?.budget.isOverBudget === true,
+          confirmOverBudget: requiresOverBudgetConfirmation,
         }),
       }),
     onMutate: () => notify.loading("Placing your order..."),
@@ -92,7 +102,10 @@ export function CustomerCheckout({
       }
     },
     onError: (error, _variables, loadingToastId) => {
-      if (error instanceof Error && error.message.includes("monthly budget")) {
+      const isBudgetConflict =
+        (error instanceof ApiRequestError && error.status === 409) ||
+        (error instanceof Error && error.message.includes("monthly budget"));
+      if (isBudgetConflict && error instanceof Error && error.message.includes("monthly budget")) {
         setServerQuote(null);
         preflight.mutate(selection);
         const message =
@@ -150,11 +163,11 @@ export function CustomerCheckout({
           </p>
           {quote.budget.budgetConfigured && (
             <p className="mt-1 text-sm text-slate-700">
-              Monthly budget remaining after this order: ৳
-              {quote.budget.remainingAfterEstimate}
+              Monthly budget remaining after this order:{" "}
+              {formatSignedCurrency(quote.budget.remainingAfterEstimate)}
             </p>
           )}
-          {quote.budget.isOverBudget && (
+          {requiresOverBudgetConfirmation && (
             <p className="mt-2 text-sm font-medium text-amber-900" role="alert">
               This order is over your monthly budget. Choosing the button below
               confirms you want to proceed.
@@ -179,7 +192,7 @@ export function CustomerCheckout({
         >
           {place.isPending
             ? "Placing order..."
-            : quote.budget.isOverBudget
+            : requiresOverBudgetConfirmation
               ? "Confirm over-budget order"
               : "Place order"}
         </Button>

@@ -316,7 +316,7 @@ export function CustomerCatalogue({ shopId }: { shopId: string }) {
         ) : (
           <>
             <p className="mt-2 text-sm text-slate-600">
-              Shop: {cartShop.data?.shop.name ?? "Loading shop..."}
+              Shop: {cartShop.data?.shop?.name ?? "Loading shop..."}
             </p>
             {cartProducts.isError && (
               <ErrorState message={cartProducts.error.message} />

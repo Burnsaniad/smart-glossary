@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -250,7 +250,7 @@ describe("CustomerCatalogue", () => {
     renderWithQuery(<CustomerCatalogue shopId="shop-1" />);
     await screen.findByText("Rice");
 
-    expect(await screen.findByText(/Out of Stock/)).toBeVisible();
+    await waitFor(() => expect(screen.getByText(/Out of Stock/)).toBeVisible());
     expect(screen.getByRole("button", { name: "Add to cart" })).toBeDisabled();
   });
 
