@@ -6,6 +6,7 @@ import {
   createProduct,
   deleteProduct,
   getPublicProduct,
+  listPublicProducts,
   updateProduct,
 } from './catalogue.service.js';
 import { createProductSchema, updateProductSchema } from './catalogue.schemas.js';
@@ -192,6 +193,19 @@ describe('catalogue management', () => {
     }
   });
 
+  it('accepts multipart availability values and rejects negative prices', () => {
+    const product = {
+      categoryId: 'category-1',
+      name: 'Apple',
+      price: '2.50',
+      unit: 'kg',
+      stockQuantity: '1',
+    };
+    expect(createProductSchema.parse({ ...product, isAvailable: 'false' }).isAvailable).toBe(false);
+    expect(createProductSchema.parse({ ...product, isAvailable: 'true' }).isAvailable).toBe(true);
+    expect(() => createProductSchema.parse({ ...product, price: '-1' })).toThrow();
+  });
+
   it('creates and stores a Cloudinary image for a product', async () => {
     mocks.categoryFindFirst.mockResolvedValue({ id: 'category-1', shopId: 'shop-1' });
     mocks.uploadProductImage.mockResolvedValue({
@@ -322,6 +336,25 @@ describe('catalogue management', () => {
     await expect(getPublicProduct('shop-1', 'product-1')).resolves.toMatchObject({
       id: 'product-1',
     });
+  });
+
+  it('lists only available products after confirming the shop is approved', async () => {
+    mocks.shopFindFirst.mockResolvedValue({
+      id: 'shop-1',
+      status: ShopStatus.APPROVED,
+    });
+    mocks.productFindMany.mockResolvedValue([]);
+
+    await expect(listPublicProducts('shop-1')).resolves.toEqual([]);
+
+    expect(mocks.shopFindFirst).toHaveBeenCalledWith({
+      where: { id: 'shop-1', status: ShopStatus.APPROVED },
+    });
+    expect(mocks.productFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { shopId: 'shop-1', isAvailable: true },
+      }),
+    );
   });
 
   it('rejects public products for unknown or unapproved shops', async () => {

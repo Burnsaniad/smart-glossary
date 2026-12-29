@@ -8,6 +8,14 @@ Update after every meaningful planning, design, or implementation change. Mark i
 ## Current Goal
 Complete safe Phase 11 checks without deploying or publishing. Any further DB-backed integration verification requires an isolated local PostgreSQL test database.
 
+## Completed — Product Management UX Follow-up (2026-12-29)
+- [x] Kept the existing Product schema, catalogue APIs, Cloudinary upload flow, role/ownership checks, public approved-shop filtering, and order snapshots; no duplicate module, endpoint, dependency, or migration was added.
+- [x] Refined the product image picker with a compact browse card, responsive 4:3 preview, filename, change/remove actions, validation feedback, and local replacement removal that preserves an existing Cloudinary image.
+- [x] Expanded owner and staff product editing to cover name, category, description, unit, and image; price, stock, and availability remain owner-only.
+- [x] Added product search/category filters, an explicit availability toggle on creation, and deletion confirmation.
+- [x] Updated multipart availability parsing and added regression tests for image selection, form fields, filters, confirmation, negative prices, and approved/available public products.
+- [x] Full backend tests passed (127/127), frontend tests passed (95/95), backend/frontend type-check and lint passed, and both production builds passed.
+
 ## Completed — Complete Shop Registration Workflow (2026-12-29)
 - [x] Expanded the existing `Shop` record into the application record instead of introducing a duplicate application model.
 - [x] Added complete registration fields for description, category, contact, location, business verification, operating information, terms acceptance, images, and review metadata.

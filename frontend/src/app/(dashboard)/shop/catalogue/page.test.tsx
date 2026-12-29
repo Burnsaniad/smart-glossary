@@ -108,10 +108,7 @@ describe("shop catalogue product images", () => {
     });
     expect(
       await screen.findByRole("img", { name: "Preview of apples.png" }),
-    ).toHaveAttribute(
-      "data-src",
-      expect.stringContaining("data:image/png;base64,"),
-    );
+    ).toHaveAttribute("data-src", expect.stringContaining("data:image/png;base64,"));
     const productForm = screen
       .getByRole("button", { name: "Create product" })
       .closest("form");
@@ -170,6 +167,7 @@ describe("shop catalogue product images", () => {
     if (submission?.[1]?.body instanceof FormData) {
       expect(submission[1].body.get("image")).toBe(file);
       expect(submission[1].body.get("stockQuantity")).toBe("8");
+      expect(submission[1].body.get("isAvailable")).toBe("true");
     }
     const uploadingButton = screen.getByRole("button", {
       name: "Uploading product...",
@@ -257,6 +255,145 @@ describe("shop catalogue product images", () => {
       expect(mocks.notifyError).toHaveBeenCalledWith(
         expect.any(Error),
         "Could not save the product or upload its image.",
+      ),
+    );
+  });
+
+  it("filters the product list and edits all supported product fields", async () => {
+    mocks.apiRequest.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/shops/shop-1/manage/categories") {
+        return {
+          categories: [
+            { id: "category-1", name: "Fruit" },
+            { id: "category-2", name: "Vegetables" },
+          ],
+        };
+      }
+      if (path === "/shops/shop-1/manage/products") {
+        return {
+          products: [
+            {
+              id: "product-1",
+              name: "Apple",
+              description: "Red apple",
+              price: "2.50",
+              unit: "kg",
+              isAvailable: true,
+              stockQuantity: 5,
+              categoryId: "category-1",
+              shopId: "shop-1",
+              category: { id: "category-1", name: "Fruit" },
+            },
+            {
+              id: "product-2",
+              name: "Carrot",
+              price: "1.25",
+              unit: "kg",
+              isAvailable: true,
+              stockQuantity: 9,
+              categoryId: "category-2",
+              shopId: "shop-1",
+              category: { id: "category-2", name: "Vegetables" },
+            },
+          ],
+        };
+      }
+      if (init?.method === "PATCH") return {};
+      return {};
+    });
+
+    renderCatalogue();
+    await screen.findByDisplayValue("Apple");
+    expect(screen.getByDisplayValue("Red apple")).toBeInTheDocument();
+    expect(screen.getAllByDisplayValue("kg")).toHaveLength(2);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search products" }), {
+      target: { value: "carrot" },
+    });
+    expect(screen.getByDisplayValue("Carrot")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Apple")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search products" }), {
+      target: { value: "" },
+    });
+    fireEvent.change(screen.getByLabelText("Filter products by category"), {
+      target: { value: "category-1" },
+    });
+    expect(screen.getByDisplayValue("Apple")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Carrot")).not.toBeInTheDocument();
+
+    const productForm = screen.getByDisplayValue("Apple").closest("form");
+    if (!productForm) throw new Error("Product form was not rendered.");
+    fireEvent.change(within(productForm).getByLabelText("Description"), {
+      target: { value: "Crisp apple" },
+    });
+    fireEvent.change(within(productForm).getByLabelText("Unit"), {
+      target: { value: "piece" },
+    });
+    fireEvent.click(within(productForm).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => {
+      const update = mocks.apiRequest.mock.calls.find(
+        ([path, init]) =>
+          path === "/shops/shop-1/products/product-1" && init?.method === "PATCH",
+      );
+      expect(update?.[1]?.body).toBeInstanceOf(FormData);
+    });
+    const update = mocks.apiRequest.mock.calls.find(
+      ([path, init]) =>
+        path === "/shops/shop-1/products/product-1" && init?.method === "PATCH",
+    );
+    if (update?.[1]?.body instanceof FormData) {
+      expect(update[1].body.get("description")).toBe("Crisp apple");
+      expect(update[1].body.get("unit")).toBe("piece");
+      expect(update[1].body.get("categoryId")).toBe("category-1");
+    }
+  });
+
+  it("only deletes a product after confirmation", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    mocks.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/shops/shop-1/manage/categories") {
+        return { categories: [{ id: "category-1", name: "Fruit" }] };
+      }
+      if (path === "/shops/shop-1/manage/products") {
+        return {
+          products: [
+            {
+              id: "product-1",
+              name: "Apple",
+              price: "2.50",
+              unit: "kg",
+              isAvailable: true,
+              stockQuantity: 5,
+              categoryId: "category-1",
+              shopId: "shop-1",
+              category: { id: "category-1", name: "Fruit" },
+            },
+          ],
+        };
+      }
+      return {};
+    });
+    renderCatalogue();
+    await screen.findByDisplayValue("Apple");
+
+    const productForm = screen.getByDisplayValue("Apple").closest("form");
+    if (!productForm) throw new Error("Product form was not rendered.");
+    fireEvent.click(within(productForm).getByRole("button", { name: "Delete" }));
+    expect(confirm).toHaveBeenCalledWith(
+      'Delete "Apple"? This cannot be undone.',
+    );
+    expect(mocks.apiRequest).not.toHaveBeenCalledWith(
+      "/shops/shop-1/products/product-1",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(within(productForm).getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(mocks.apiRequest).toHaveBeenCalledWith(
+        "/shops/shop-1/products/product-1",
+        expect.objectContaining({ method: "DELETE" }),
       ),
     );
   });

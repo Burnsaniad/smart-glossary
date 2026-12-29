@@ -23,6 +23,11 @@ interface Category {
   description?: string | null;
 }
 
+type ManagedProduct = Product & {
+  description?: string | null;
+  category?: { id: string; name: string };
+};
+
 function validStockQuantity(value: FormDataEntryValue | null): value is string {
   return (
     typeof value === "string" &&
@@ -42,6 +47,8 @@ export default function ShopCataloguePage() {
     error: shopsQueryError,
     retry,
   } = useShopContext();
+  const [productSearch, setProductSearch] = useState("");
+  const [productCategoryId, setProductCategoryId] = useState("");
   const [categoryNames, setCategoryNames] = useState<Record<string, string>>(
     {},
   );
@@ -64,7 +71,9 @@ export default function ShopCataloguePage() {
     queryKey,
     enabled: Boolean(shopId),
     queryFn: () =>
-      apiRequest<{ products: Product[] }>(`/shops/${shopId}/manage/products`),
+      apiRequest<{ products: ManagedProduct[] }>(
+        `/shops/${shopId}/manage/products`,
+      ),
   });
   const categories = useQuery({
     queryKey: ["manageCategories", shopId],
@@ -193,6 +202,7 @@ export default function ShopCataloguePage() {
     for (const [key, value] of form.entries()) {
       if (typeof value === "string" && value.trim()) body.append(key, value);
     }
+    body.set("isAvailable", form.get("isAvailable") === "on" ? "true" : "false");
     if (newProductImage) body.append("image", newProductImage);
     addProduct.mutate(body);
   }
@@ -218,6 +228,18 @@ export default function ShopCataloguePage() {
   }
 
   const isShopOwner = user?.role === "SHOP_OWNER";
+  const filteredProducts = products.data?.products.filter((product) => {
+    const query = productSearch.trim().toLocaleLowerCase();
+    const matchesSearch =
+      !query ||
+      `${product.name} ${product.description ?? ""} ${product.category?.name ?? ""}`
+        .toLocaleLowerCase()
+        .includes(query);
+    return (
+      matchesSearch &&
+      (!productCategoryId || product.categoryId === productCategoryId)
+    );
+  });
 
   return (
     <DashboardShell role={["SHOP_OWNER", "SHOP_STAFF"]} title="Catalogue">
@@ -451,6 +473,20 @@ export default function ShopCataloguePage() {
                   )
                 }
               />
+              <label className="flex min-h-14 items-center gap-3 rounded-xl border border-emerald-100 bg-white/75 px-4 py-3 text-sm font-medium text-slate-800">
+                <input
+                  className="size-4 accent-emerald-700"
+                  name="isAvailable"
+                  type="checkbox"
+                  defaultChecked
+                />
+                <span>
+                  <span className="block font-semibold">Available to customers</span>
+                  <span className="mt-0.5 block text-xs text-slate-500">
+                    You can change availability later.
+                  </span>
+                </span>
+              </label>
               <div className="flex items-end">
                 <Button
                   className="w-full"
@@ -492,10 +528,38 @@ export default function ShopCataloguePage() {
             </div>
             {products.data && (
               <p className="text-sm text-slate-600">
-                {products.data.products.length}{" "}
+                {filteredProducts?.length ?? 0} of {products.data.products.length}{" "}
                 {products.data.products.length === 1 ? "product" : "products"}
               </p>
             )}
+          </div>
+          <div className="mb-4 grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-2 text-sm font-semibold text-slate-700">
+              <span>Search products</span>
+              <Input
+                type="search"
+                aria-label="Search products"
+                placeholder="Search by product or category"
+                value={productSearch}
+                onChange={(event) => setProductSearch(event.target.value)}
+              />
+            </label>
+            <label className="grid gap-2 text-sm font-semibold text-slate-700">
+              <span>Filter by category</span>
+              <select
+                className="min-h-11 w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-slate-950 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-100"
+                aria-label="Filter products by category"
+                value={productCategoryId}
+                onChange={(event) => setProductCategoryId(event.target.value)}
+              >
+                <option value="">All categories</option>
+                {categories.data?.categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           {products.isLoading && <LoadingState label="Loading products..." />}
           {products.data?.products.length === 0 && (
@@ -510,85 +574,145 @@ export default function ShopCataloguePage() {
               )}
             </Card>
           )}
+          {products.data &&
+            products.data.products.length > 0 &&
+            filteredProducts?.length === 0 && (
+              <Card className="border-dashed bg-white/70 text-center shadow-none hover:shadow-none">
+                <p className="font-semibold text-slate-900">
+                  No products match these filters.
+                </p>
+                <p className="mt-1 text-sm text-slate-600">
+                  Try another search or choose a different category.
+                </p>
+              </Card>
+            )}
           <div className="grid gap-4 xl:grid-cols-2">
-            {products.data?.products.map((product) => (
+            {filteredProducts?.map((product) => (
               <Card key={product.id} className="p-5 sm:p-6">
-                {isShopOwner ? (
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const form = new FormData(event.currentTarget);
-                      if (!validStockQuantity(form.get("stockQuantity"))) {
-                        setStockQuantityErrors((current) => ({
-                          ...current,
-                          [product.id]:
-                            "Enter a whole number from 0 to 2,147,483,647.",
-                        }));
-                        return;
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = new FormData(event.currentTarget);
+                    if (
+                      isShopOwner &&
+                      !validStockQuantity(form.get("stockQuantity"))
+                    ) {
+                      setStockQuantityErrors((current) => ({
+                        ...current,
+                        [product.id]:
+                          "Enter a whole number from 0 to 2,147,483,647.",
+                      }));
+                      return;
+                    }
+                    setStockQuantityErrors((current) => {
+                      const next = { ...current };
+                      delete next[product.id];
+                      return next;
+                    });
+                    const body = new FormData();
+                    for (const [key, value] of form.entries()) {
+                      if (typeof value === "string" && value.trim()) {
+                        body.append(key, value);
                       }
-                      setStockQuantityErrors((current) => {
-                        const next = { ...current };
-                        delete next[product.id];
-                        return next;
-                      });
-                      const body = new FormData();
-                      for (const [key, value] of form.entries()) {
-                        if (typeof value === "string" && value.trim()) {
-                          body.append(key, value);
-                        }
-                      }
+                    }
+                    body.set(
+                      "description",
+                      String(form.get("description") ?? ""),
+                    );
+                    if (isShopOwner) {
                       body.set(
                         "isAvailable",
                         form.get("isAvailable") === "on" ? "true" : "false",
                       );
-                      const selectedImage = productImages[product.id];
-                      if (selectedImage) body.append("image", selectedImage);
-                      editProduct.mutate({
-                        product,
-                        body,
-                      });
-                    }}
-                    className="grid gap-4"
-                  >
-                    <ProductImageInput
-                      id={`product-image-${product.id}`}
-                      file={productImages[product.id] ?? null}
-                      currentImageUrl={product.imageUrl}
-                      error={productImageErrors[product.id]}
-                      disabled={editProduct.isPending}
-                      onFileChange={(file) =>
-                        selectProductImage(
-                          file,
-                          (selected) =>
-                            setProductImages((current) => ({
-                              ...current,
-                              [product.id]: selected,
-                            })),
-                          (message) =>
-                            setProductImageErrors((current) => ({
-                              ...current,
-                              [product.id]: message ?? "",
-                            })),
-                        )
-                      }
-                    />
+                    }
+                    const selectedImage = productImages[product.id];
+                    if (selectedImage) body.append("image", selectedImage);
+                    editProduct.mutate({ product, body });
+                  }}
+                  className="grid gap-4"
+                >
+                  <ProductImageInput
+                    id={`product-image-${product.id}`}
+                    file={productImages[product.id] ?? null}
+                    currentImageUrl={product.imageUrl}
+                    error={productImageErrors[product.id]}
+                    disabled={editProduct.isPending}
+                    onFileChange={(file) =>
+                      selectProductImage(
+                        file,
+                        (selected) =>
+                          setProductImages((current) => ({
+                            ...current,
+                            [product.id]: selected,
+                          })),
+                        (message) =>
+                          setProductImageErrors((current) => ({
+                            ...current,
+                            [product.id]: message ?? "",
+                          })),
+                      )
+                    }
+                  />
+                  <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">
-                        Manage product
-                      </p>
-                      <h3 className="mt-1 text-lg font-bold tracking-tight text-slate-950">
+                      <h3 className="text-lg font-bold tracking-tight text-slate-950">
                         {product.name}
                       </h3>
+                      <p className="mt-1 text-sm font-semibold text-slate-700">
+                        ৳{product.price} / {product.unit}
+                        <span className="font-normal text-slate-500">
+                          {" "}
+                          · Stock: {product.stockQuantity}
+                        </span>
+                      </p>
                     </div>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <label className="grid gap-2 text-sm font-semibold text-slate-700">
-                        <span>Name</span>
-                        <Input
-                          name="name"
-                          defaultValue={product.name}
-                          required
-                        />
-                      </label>
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                        product.isAvailable
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {product.isAvailable ? "Available" : "Unavailable"}
+                    </span>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="grid gap-2 text-sm font-semibold text-slate-700">
+                      <span>Product name</span>
+                      <Input name="name" defaultValue={product.name} required />
+                    </label>
+                    <label className="grid gap-2 text-sm font-semibold text-slate-700">
+                      <span>Category</span>
+                      <select
+                        className="min-h-11 w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-slate-950 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-100"
+                        name="categoryId"
+                        defaultValue={product.categoryId}
+                        required
+                      >
+                        {categories.data?.categories.map((category) => (
+                          <option key={category.id} value={category.id}>
+                            {category.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="grid gap-2 text-sm font-semibold text-slate-700 sm:col-span-2">
+                      <span>Description</span>
+                      <Input
+                        name="description"
+                        defaultValue={product.description ?? ""}
+                      />
+                    </label>
+                    <label className="grid gap-2 text-sm font-semibold text-slate-700">
+                      <span>Unit</span>
+                      <Input
+                        name="unit"
+                        defaultValue={product.unit}
+                        placeholder="each, kg, litre..."
+                        required
+                      />
+                    </label>
+                    {isShopOwner && (
                       <label className="grid gap-2 text-sm font-semibold text-slate-700">
                         <span>Price (৳)</span>
                         <Input
@@ -600,6 +724,8 @@ export default function ShopCataloguePage() {
                           required
                         />
                       </label>
+                    )}
+                    {isShopOwner && (
                       <label className="grid gap-2 text-sm font-semibold text-slate-700">
                         <span>Available quantity</span>
                         <Input
@@ -631,7 +757,9 @@ export default function ShopCataloguePage() {
                           </span>
                         )}
                       </label>
-                    </div>
+                    )}
+                  </div>
+                  {isShopOwner && (
                     <label className="flex min-h-14 items-center gap-3 rounded-xl border border-emerald-100 bg-white/75 px-4 py-3 text-sm font-medium text-slate-800">
                       <input
                         className="size-4 accent-emerald-700"
@@ -648,7 +776,16 @@ export default function ShopCataloguePage() {
                         </span>
                       </span>
                     </label>
-                    <div className="flex flex-col gap-2 border-t border-emerald-100 pt-4 sm:flex-row sm:justify-end">
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-emerald-100 pt-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {product.category?.name && (
+                        <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
+                          {product.category.name}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
                       <Button
                         className="w-full sm:w-auto"
                         type="submit"
@@ -664,91 +801,21 @@ export default function ShopCataloguePage() {
                         type="button"
                         variant="danger"
                         disabled={removeProduct.isPending}
-                        onClick={() => removeProduct.mutate(product.id)}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Delete "${product.name}"? This cannot be undone.`,
+                            )
+                          ) {
+                            removeProduct.mutate(product.id);
+                          }
+                        }}
                       >
-                        {removeProduct.isPending
-                          ? "Removing..."
-                          : "Remove product"}
+                        {removeProduct.isPending ? "Removing..." : "Delete"}
                       </Button>
                     </div>
-                  </form>
-                ) : (
-                  <div className="grid gap-4">
-                    <ProductImageInput
-                      id={`product-image-${product.id}`}
-                      file={productImages[product.id] ?? null}
-                      currentImageUrl={product.imageUrl}
-                      error={productImageErrors[product.id]}
-                      disabled={editProduct.isPending}
-                      onFileChange={(file) =>
-                        selectProductImage(
-                          file,
-                          (selected) =>
-                            setProductImages((current) => ({
-                              ...current,
-                              [product.id]: selected,
-                            })),
-                          (message) =>
-                            setProductImageErrors((current) => ({
-                              ...current,
-                              [product.id]: message ?? "",
-                            })),
-                        )
-                      }
-                    />
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0">
-                        <h3 className="break-words text-lg font-bold tracking-tight text-slate-950">
-                          {product.name}
-                        </h3>
-                        {product.description && (
-                          <p className="mt-1 text-sm leading-6 text-slate-600">
-                            {product.description}
-                          </p>
-                        )}
-                        <p className="mt-4 text-xl font-bold text-slate-950">
-                          ৳{product.price}
-                          <span className="ml-1 text-sm font-medium text-slate-500">
-                            / {product.unit}
-                          </span>
-                        </p>
-                      </div>
-                      <span
-                        className={`inline-flex w-fit shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
-                          product.isAvailable
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-slate-100 text-slate-600"
-                        }`}
-                      >
-                        {product.isAvailable ? "Available" : "Unavailable"}
-                      </span>
-                    </div>
-                    <form
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        const selectedImage = productImages[product.id];
-                        if (!selectedImage || productImageErrors[product.id])
-                          return;
-                        const body = new FormData();
-                        body.append("image", selectedImage);
-                        editProduct.mutate({ product, body });
-                      }}
-                    >
-                      <Button
-                        type="submit"
-                        disabled={
-                          editProduct.isPending ||
-                          !productImages[product.id] ||
-                          Boolean(productImageErrors[product.id])
-                        }
-                      >
-                        {editProduct.isPending
-                          ? "Uploading image..."
-                          : "Save image"}
-                      </Button>
-                    </form>
                   </div>
-                )}
+                </form>
               </Card>
             ))}
           </div>

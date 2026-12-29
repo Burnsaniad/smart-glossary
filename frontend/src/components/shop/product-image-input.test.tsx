@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductImageInput, validateProductImage } from "./product-image-input";
 
@@ -34,17 +34,36 @@ describe("product image input", () => {
       <ProductImageInput
         id="new-image"
         file={file}
+        currentImageUrl="https://cloudinary.test/existing.png"
         onFileChange={onFileChange}
       />,
     );
-    expect(
-      await screen.findByRole("img", { name: "Preview of apples.png" }),
-    ).toHaveAttribute(
-      "data-src",
-      expect.stringContaining("data:image/png;base64,"),
+    const preview = await screen.findByRole("img", {
+      name: "Preview of apples.png",
+    });
+    await waitFor(() =>
+      expect(preview).toHaveAttribute(
+        "data-src",
+        expect.stringContaining("data:image/png;base64,"),
+      ),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Remove image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove selected image" }));
     expect(onFileChange).toHaveBeenLastCalledWith(null);
+    rerender(
+      <ProductImageInput
+        id="new-image"
+        file={null}
+        currentImageUrl="https://cloudinary.test/existing.png"
+        onFileChange={onFileChange}
+      />,
+    );
+    expect(screen.getByRole("img", { name: "Current product image" })).toHaveAttribute(
+      "data-src",
+      "https://cloudinary.test/existing.png",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Remove selected image" }),
+    ).not.toBeInTheDocument();
   });
 
   it("validates supported formats and the 2 MB limit", () => {

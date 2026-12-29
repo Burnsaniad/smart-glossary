@@ -1,7 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { ImagePlus, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 
 const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
 const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -33,6 +35,7 @@ export function ProductImageInput({
   disabled = false,
   onFileChange,
 }: ProductImageInputProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<{ file: File; url: string }>();
 
   useEffect(() => {
@@ -41,13 +44,17 @@ export function ProductImageInput({
     }
 
     const reader = new FileReader();
+    let isCurrent = true;
     reader.addEventListener("load", () => {
-      if (typeof reader.result === "string") {
+      if (isCurrent && typeof reader.result === "string") {
         setPreview({ file, url: reader.result });
       }
     });
     reader.readAsDataURL(file);
-    return () => reader.abort();
+    return () => {
+      isCurrent = false;
+      if (reader.readyState === FileReader.LOADING) reader.abort();
+    };
   }, [file]);
 
   const previewUrl = file && preview?.file === file ? preview.url : undefined;
@@ -57,23 +64,70 @@ export function ProductImageInput({
     <div className="grid gap-2 text-sm font-semibold text-slate-700">
       <label htmlFor={id}>Product image (optional)</label>
       {imageUrl ? (
-        <Image
-          src={imageUrl}
-          alt={file ? `Preview of ${file.name}` : "Current product image"}
-          width={640}
-          height={360}
-          unoptimized
-          className="h-36 w-full rounded-xl border border-emerald-100 bg-white object-cover"
-        />
+        <>
+          <div className="relative aspect-[4/3] w-full max-w-md overflow-hidden rounded-2xl border border-emerald-100 bg-slate-50 shadow-sm">
+            <Image
+              src={imageUrl}
+              alt={file ? `Preview of ${file.name}` : "Current product image"}
+              width={640}
+              height={480}
+              unoptimized
+              className="h-full w-full object-contain"
+            />
+            {file && (
+              <button
+                type="button"
+                disabled={disabled}
+                aria-label="Remove selected image"
+                onClick={() => {
+                  onFileChange(null);
+                  if (inputRef.current) inputRef.current.value = "";
+                }}
+                className="absolute right-3 top-3 grid size-9 place-items-center rounded-full bg-white/95 text-rose-700 shadow-md transition hover:bg-rose-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600 disabled:opacity-50"
+              >
+                <X aria-hidden="true" className="size-4" />
+              </button>
+            )}
+          </div>
+          <div className="flex min-w-0 max-w-md items-center justify-between gap-3">
+            <p className="min-w-0 truncate text-xs font-normal text-slate-600">
+              {file?.name ?? "Current product image"}
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={disabled}
+              onClick={() => inputRef.current?.click()}
+              className="min-h-9 shrink-0 px-3 py-1.5 text-xs"
+            >
+              Change image
+            </Button>
+          </div>
+        </>
       ) : (
-        <div
-          className="flex h-36 items-center justify-center rounded-xl border border-dashed border-emerald-200 bg-emerald-50/60 text-sm font-medium text-slate-500"
-          aria-label="No product image selected"
-        >
-          No image selected
+        <div className="grid max-w-md justify-items-center gap-2 rounded-2xl border border-emerald-100 bg-gradient-to-br from-white to-emerald-50/80 px-4 py-5 text-center shadow-sm">
+          <span className="grid size-10 place-items-center rounded-xl bg-emerald-100 text-emerald-800">
+            <ImagePlus aria-hidden="true" className="size-5" />
+          </span>
+          <span className="text-sm font-semibold text-slate-800">
+            Upload Product Image
+          </span>
+          <span className="text-xs font-normal text-slate-500">
+            PNG, JPG or WEBP · up to 2 MB
+          </span>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={disabled}
+            onClick={() => inputRef.current?.click()}
+            className="min-h-9 px-3 py-1.5 text-xs"
+          >
+            Browse Image
+          </Button>
         </div>
       )}
       <input
+        ref={inputRef}
         id={id}
         type="file"
         accept="image/jpeg,image/png,image/webp"
@@ -82,8 +136,9 @@ export function ProductImageInput({
         disabled={disabled}
         onChange={(event) => {
           onFileChange(event.currentTarget.files?.[0] ?? null);
+          event.currentTarget.value = "";
         }}
-        className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-100 file:px-3 file:py-2 file:font-semibold file:text-emerald-900 hover:file:bg-emerald-200"
+        className="sr-only"
       />
       {error && (
         <p
@@ -94,22 +149,6 @@ export function ProductImageInput({
           {error}
         </p>
       )}
-      {file && (
-        <div className="flex items-center justify-between gap-3 text-xs text-slate-600">
-          <span className="truncate">{file.name}</span>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onFileChange(null)}
-            className="shrink-0 rounded font-semibold text-emerald-800 underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-          >
-            Remove image
-          </button>
-        </div>
-      )}
-      <p className="text-xs font-normal text-slate-500">
-        JPEG, PNG, or WebP; maximum 2 MB.
-      </p>
     </div>
   );
 }
