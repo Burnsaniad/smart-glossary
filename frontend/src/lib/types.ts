@@ -13,12 +13,38 @@ export interface Shop {
   id: string;
   name: string;
   address: string;
+  description?: string | null;
+  businessCategory?: string | null;
+  logoUrl?: string | null;
+  coverImageUrl?: string | null;
   phone?: string | null;
+  email?: string | null;
+  alternativePhone?: string | null;
+  website?: string | null;
+  country?: string | null;
+  division?: string | null;
+  district?: string | null;
+  area?: string | null;
+  postalCode?: string | null;
+  latitude?: string | number | null;
+  longitude?: string | number | null;
+  openingTime?: string | null;
+  closingTime?: string | null;
+  operatingDays?: string[];
+  pickupAvailable?: boolean;
+  businessRegistrationNumber?: string | null;
+  rejectionReason?: string | null;
+  reviewedAt?: string | null;
+  businessLicenseUrl?: string | null;
+  identityDocumentUrl?: string | null;
+  additionalNotes?: string | null;
+  termsAcceptedAt?: string | null;
+  reviewedBy?: { id: string; name: string; email: string } | null;
+  owner?: { id: string; name: string; email: string; phone?: string | null };
   status: string;
   ownerId: string;
   createdAt?: string;
   approvedAt?: string | null;
-  owner?: { id: string; name: string; email: string };
 }
 
 export interface Product {

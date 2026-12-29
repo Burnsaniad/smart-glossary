@@ -30,30 +30,43 @@ function getEmailProvider(): EmailProvider {
 }
 
 function notificationEventKey(
-  orderId: string,
+  orderId: string | undefined,
   type: NotificationType,
   channel: NotificationChannel,
   userId: string,
+  resourceId?: string,
 ) {
-  return `${orderId}:${type}:${channel}:${userId}`;
+  return `${orderId ?? resourceId ?? 'system'}:${type}:${channel}:${userId}`;
 }
 
 async function persistNotificationRow(
   client: Prisma.TransactionClient | ReturnType<typeof getPrisma>,
   input: {
     userId: string;
-    orderId: string;
+    orderId?: string;
+    resourceId?: string;
     type: NotificationType;
     channel: NotificationChannel;
     title: string;
     message: string;
   },
 ) {
-  const eventKey = notificationEventKey(input.orderId, input.type, input.channel, input.userId);
+  const eventKey = notificationEventKey(
+    input.orderId,
+    input.type,
+    input.channel,
+    input.userId,
+    input.resourceId,
+  );
   await client.notification.createMany({
     data: [
       {
-        ...input,
+        userId: input.userId,
+        type: input.type,
+        channel: input.channel,
+        title: input.title,
+        message: input.message,
+        ...(input.orderId !== undefined && { orderId: input.orderId }),
         eventKey,
         status:
           input.channel === NotificationChannel.IN_APP
@@ -83,7 +96,8 @@ export async function emitNotificationEvent(event: NotificationEvent): Promise<v
         if (!usersById.has(userId)) continue;
         await persistNotificationRow(tx, {
           userId,
-          orderId: event.orderId,
+          ...(event.orderId !== undefined && { orderId: event.orderId }),
+          ...(event.resourceId !== undefined && { resourceId: event.resourceId }),
           type: event.type,
           channel: NotificationChannel.IN_APP,
           title: event.title,
@@ -95,7 +109,8 @@ export async function emitNotificationEvent(event: NotificationEvent): Promise<v
         if (!user) continue;
         await persistNotificationRow(tx, {
           userId,
-          orderId: event.orderId,
+          ...(event.orderId !== undefined && { orderId: event.orderId }),
+          ...(event.resourceId !== undefined && { resourceId: event.resourceId }),
           type: event.type,
           channel: NotificationChannel.EMAIL,
           title: event.title,

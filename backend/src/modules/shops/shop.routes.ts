@@ -4,10 +4,12 @@ import { UserRole } from '../../generated/prisma/index.js';
 import {
   addStaff,
   approve,
+  application,
   get,
   list,
   listAll,
   mine,
+  myApplication,
   pending,
   register,
   reject,
@@ -15,6 +17,7 @@ import {
   staff,
   update,
 } from './shop.controller.js';
+import { shopRegistrationUpload } from '../../middlewares/shopRegistrationUpload.js';
 
 export const shopRouter = Router();
 export const adminShopRouter = Router();
@@ -26,11 +29,18 @@ shopRouter.get(
   requireRoles(UserRole.SHOP_OWNER, UserRole.SHOP_STAFF),
   mine,
 );
+shopRouter.get(
+  '/my-application',
+  requireAuthentication(),
+  requireRoles(UserRole.CUSTOMER, UserRole.SHOP_OWNER),
+  myApplication,
+);
 shopRouter.get('/:shopId', get);
 shopRouter.post(
   '/',
   requireAuthentication(),
-  requireRoles(UserRole.CUSTOMER, UserRole.SHOP_OWNER),
+  requireRoles(UserRole.CUSTOMER),
+  shopRegistrationUpload,
   register,
 );
 shopRouter.patch('/:shopId', requireAuthentication(), requireShopOwner(), update);
@@ -49,11 +59,12 @@ adminShopRouter.get(
   requireRoles(UserRole.ADMIN),
   pending,
 );
+adminShopRouter.get('/shops', requireAuthentication(), requireRoles(UserRole.ADMIN), listAll);
 adminShopRouter.get(
-  '/shops',
+  '/shops/:shopId/application',
   requireAuthentication(),
   requireRoles(UserRole.ADMIN),
-  listAll,
+  application,
 );
 adminShopRouter.patch(
   '/shops/:shopId/approve',

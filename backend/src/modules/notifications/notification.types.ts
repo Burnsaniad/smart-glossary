@@ -1,7 +1,8 @@
 import type { NotificationType } from '../../generated/prisma/index.js';
 
 export interface NotificationEvent {
-  orderId: string;
+  orderId?: string;
+  resourceId?: string;
   type: NotificationType;
   title: string;
   message: string;

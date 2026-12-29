@@ -158,8 +158,7 @@ describe("GroceryListManager", () => {
       return {};
     });
     renderWithQuery(<GroceryListManager />);
-    expect(
-      await screen.findByText("No grocery lists yet."),
-    ).toBeVisible();
+    const emptyState = await screen.findByText("No grocery lists yet.");
+    await waitFor(() => expect(emptyState).toBeVisible());
   });
 });

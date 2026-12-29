@@ -9,6 +9,9 @@ import type { UserRole } from "@/lib/types";
 import { useAuth } from "@/hooks/use-auth";
 import { ErrorState, LoadingState } from "@/components/ui/status";
 import { DashboardLogoutButton } from "@/components/dashboard-logout-button";
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/api";
+import type { Shop } from "@/lib/types";
 
 const navigation: Record<UserRole, { href: string; label: string }[]> = {
   CUSTOMER: [
@@ -16,6 +19,7 @@ const navigation: Record<UserRole, { href: string; label: string }[]> = {
     { href: "/customer", label: "Dashboard" },
     { href: "/customer/shops", label: "Shop Directory" },
     { href: "/customer/register-shop", label: "Register Your Shop" },
+    { href: "/customer/register-shop/status", label: "My Shop Application" },
     { href: "/customer/lists", label: "Grocery Lists" },
     { href: "/customer/orders", label: "Orders" },
     { href: "/customer/budget", label: "Budget" },
@@ -109,6 +113,13 @@ function PersistentDashboardShell({
   children: ReactNode;
 }) {
   const { user, loading, error, retry } = useAuth();
+  const application = useQuery({
+    queryKey: ["myShopApplication"],
+    enabled: Boolean(user && (user.role === "CUSTOMER" || user.role === "SHOP_OWNER")),
+    retry: false,
+    queryFn: () =>
+      apiRequest<{ shop: Shop }>("/shops/my-application"),
+  });
   const router = useRouter();
   const pathname = usePathname();
   const allowedRoles = useMemo(
@@ -193,7 +204,14 @@ function PersistentDashboardShell({
           <p className="hidden px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-700/70 md:block">
             Workspace
           </p>
-          {navigation[user.role].map((item) => (
+          {navigation[user.role]
+            .filter((item) => {
+              if (item.label !== "My Shop Application") return true;
+              const status = application.data?.shop?.status;
+              if (user.role === "SHOP_OWNER") return status === "APPROVED";
+              return status === "PENDING";
+            })
+            .map((item) => (
             <Link
               key={item.href}
               href={item.href}

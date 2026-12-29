@@ -139,7 +139,12 @@ describe("DashboardShell", () => {
 
   it("notifies about logout failures and allows another attempt", async () => {
     mocks.auth.mockReturnValue({ user: { role: "CUSTOMER" }, loading: false, error: null, retry: vi.fn() });
-    mocks.apiRequest.mockRejectedValueOnce(new Error("Network unavailable"));
+    mocks.apiRequest.mockImplementation((path: string) => {
+      if (path === "/shops/my-application") {
+        return Promise.reject(new Error("No application"));
+      }
+      return Promise.reject(new Error("Network unavailable"));
+    });
     renderShell(<DashboardShell role="CUSTOMER" title="Orders"><p>Customer orders</p></DashboardShell>);
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
@@ -159,7 +164,13 @@ describe("DashboardShell", () => {
       error: null,
       retry: vi.fn(),
     });
-    mocks.apiRequest.mockResolvedValueOnce({ loggedOut: true });
+    mocks.apiRequest.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === "/shops/my-application"
+          ? { shop: { status: "PENDING" } }
+          : { loggedOut: true },
+      ),
+    );
 
     renderShell(
       <DashboardShell role="CUSTOMER" title="Orders">

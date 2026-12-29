@@ -8,6 +8,36 @@ Update after every meaningful planning, design, or implementation change. Mark i
 ## Current Goal
 Complete safe Phase 11 checks without deploying or publishing. Any further DB-backed integration verification requires an isolated local PostgreSQL test database.
 
+## Completed — Complete Shop Registration Workflow (2026-12-29)
+- [x] Expanded the existing `Shop` record into the application record instead of introducing a duplicate application model.
+- [x] Added complete registration fields for description, category, contact, location, business verification, operating information, terms acceptance, images, and review metadata.
+- [x] Added a manual migration for the expanded shop/application fields and a partial unique database index preventing multiple pending applications per owner.
+- [x] Reworked customer registration so submission remains `PENDING` and does not promote the applicant to `SHOP_OWNER`.
+- [x] Added own-application retrieval and rejected-application resubmission that updates the existing rejected record.
+- [x] Reworked approval and rejection as protected admin operations with transactional role/status updates, review metadata, mandatory rejection reasons, and persistent notifications.
+- [x] Added public/private upload handling for shop images and authenticated verification documents through Multer and Cloudinary.
+- [x] Added expanded customer registration UI, application status UI, admin rejection reason UI, and an admin application-detail route.
+- [x] Prisma schema validation and client generation passed under Node 26.
+- [x] Backend focused shop/notification tests passed (22/22); backend type-check, lint, and build passed.
+- [x] Frontend focused registration/admin tests passed (6/6); frontend type-check, lint, and production build passed.
+- [ ] Full frontend suite: 91/92 passed; the existing `GroceryListManager` empty-state visibility assertion remains animated-card-sensitive.
+- [ ] The new migration has not been applied to an isolated database or live database; DB-backed registration/concurrency verification remains pending.
+- [x] Applied `20261229000000_complete_shop_registration` to the configured database on 2026-12-29 after explicit approval.
+- [x] Verified the backend health endpoint and public shop catalogue return HTTP 200; unauthenticated shop registration correctly returns HTTP 401 instead of 503.
+
+## Completed — Shop Listing, Application Management & File Upload UI Improvements (2026-12-29)
+- [x] Improved `/customer/shops` with responsive approved-shop cards, cover/logo fallbacks, search, category filtering, availability text, loading skeletons, empty/error states, and catalogue links.
+- [x] Added conditional `My Shop Application` navigation using TanStack Query/application status data; only PENDING customer applications and APPROVED owner applications are eligible.
+- [x] Expanded the admin application detail view with applicant, location, contact, business, operations, review, public image, rejection, and private document fields.
+- [x] Added an accessible rejection-confirmation dialog that requires at least 10 characters and submits through the existing backend rejection endpoint.
+- [x] Applicant status review now displays submission/review timestamps and retained rejection feedback.
+- [x] Added immediate logo/cover image previews, document filename/type/size previews, remove controls, input reset, and object URL cleanup.
+- [x] Added backend image/document MIME, size, and signature validation for shop registration uploads.
+- [x] Kept private verification document fields excluded from public shop responses and exposed only through the admin application-detail API.
+- [x] Backend full suite passed (125/125); backend type-check, lint, formatting, and build passed.
+- [x] Frontend full suite passed (93/93); frontend type-check, lint, and production build passed.
+- [ ] Live database status recheck was briefly unreachable at the external PostgreSQL endpoint after a previous successful migration-status check. Migration `20261229000000_complete_shop_registration` was previously confirmed applied.
+
 ## Implemented — Role-specific Analytics Dashboards (2026-12-28)
 - [x] Added authenticated `/api/v1/analytics/shops/:shopId` and `/api/v1/analytics/customer` endpoints. Shop insights require `SHOP_OWNER` and verify ownership; customer metrics are derived only from the authenticated customer ID.
 - [x] Analytics use completed orders with non-null `completedAt` for revenue, spending, item quantities, category rankings, top-customer rankings, and monthly activity. Order counts and recent history use `createdAt`; supported periods use UTC calendar boundaries.

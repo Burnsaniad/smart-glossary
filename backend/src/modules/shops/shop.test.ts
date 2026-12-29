@@ -56,14 +56,14 @@ describe('shop management', () => {
     mocks.transaction.mockImplementation((callback: (tx: unknown) => unknown) => {
       const tx = {
         user: { findUnique: mocks.userFindUnique, update: mocks.userUpdate },
-        shop: { create: mocks.shopCreate },
+        shop: { create: mocks.shopCreate, update: mocks.shopUpdate },
         shopStaff: { create: mocks.staffCreate, delete: mocks.staffDelete },
       };
       return callback(tx);
     });
   });
 
-  it('registers a pending shop and promotes a customer to shop owner', async () => {
+  it('registers a pending shop without granting owner permissions', async () => {
     mocks.userFindUnique.mockResolvedValue({
       id: 'customer-1',
       role: UserRole.CUSTOMER,
@@ -79,14 +79,19 @@ describe('shop management', () => {
 
     const shop = await registerShop('customer-1', {
       name: 'Fresh Market',
+      description: 'Fresh groceries and household essentials',
+      businessCategory: 'Grocery Store',
+      phone: '01700000000',
+      country: 'Bangladesh',
+      division: 'Dhaka',
+      district: 'Dhaka',
+      area: 'Mirpur',
       address: '12 Main Road',
+      termsAccepted: true,
     });
 
     expect(shop.status).toBe(ShopStatus.PENDING);
-    expect(mocks.userUpdate).toHaveBeenCalledWith({
-      where: { id: 'customer-1' },
-      data: { role: UserRole.SHOP_OWNER },
-    });
+    expect(mocks.userUpdate).not.toHaveBeenCalled();
   });
 
   it('rejects shop updates from a non-owner', async () => {
@@ -99,8 +104,8 @@ describe('shop management', () => {
 
   it('approves and rejects shops with admin metadata', async () => {
     mocks.shopFindUnique
-      .mockResolvedValueOnce({ id: 'shop-1', status: ShopStatus.PENDING })
-      .mockResolvedValueOnce({ id: 'shop-2', status: ShopStatus.PENDING });
+      .mockResolvedValueOnce({ id: 'shop-1', ownerId: 'owner-1', status: ShopStatus.PENDING })
+      .mockResolvedValueOnce({ id: 'shop-2', ownerId: 'owner-2', status: ShopStatus.PENDING });
     mocks.shopUpdate
       .mockResolvedValueOnce({ id: 'shop-1', status: ShopStatus.APPROVED })
       .mockResolvedValueOnce({ id: 'shop-2', status: ShopStatus.REJECTED });
@@ -108,7 +113,9 @@ describe('shop management', () => {
     await expect(approveShop('admin-1', 'shop-1')).resolves.toMatchObject({
       status: ShopStatus.APPROVED,
     });
-    await expect(rejectShop('admin-1', 'shop-2')).resolves.toMatchObject({
+    await expect(
+      rejectShop('admin-1', 'shop-2', { reason: 'Please provide a clearer business address.' }),
+    ).resolves.toMatchObject({
       status: ShopStatus.REJECTED,
     });
   });

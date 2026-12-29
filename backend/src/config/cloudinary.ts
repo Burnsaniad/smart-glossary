@@ -76,7 +76,38 @@ export async function deleteProductImage(publicId: string): Promise<void> {
   ) {
     throw new Error('Cloudinary image deletion returned an invalid response.');
   }
+
   if (response.result !== 'ok' && response.result !== 'not found') {
     throw new Error(`Cloudinary image deletion failed (${response.result}).`);
   }
+}
+
+export async function uploadShopImage(
+  buffer: Buffer,
+  mimeType: string,
+  folder: 'smart-grocery/shops/logos' | 'smart-grocery/shops/covers',
+): Promise<CloudinaryImage> {
+  const client = await configureCloudinary();
+  const result = await client.uploader.upload(
+    `data:${mimeType};base64,${buffer.toString('base64')}`,
+    { folder, resource_type: 'image' },
+  );
+  return { url: result.secure_url, publicId: result.public_id };
+}
+
+export async function uploadVerificationDocument(
+  buffer: Buffer,
+  mimeType: string,
+): Promise<CloudinaryImage> {
+  const client = await configureCloudinary();
+  const result = await client.uploader.upload(
+    `data:${mimeType};base64,${buffer.toString('base64')}`,
+    {
+      folder: 'smart-grocery/shops/private-verification',
+      resource_type: 'auto',
+      access_mode: 'authenticated',
+      type: 'authenticated',
+    },
+  );
+  return { url: result.secure_url, publicId: result.public_id };
 }

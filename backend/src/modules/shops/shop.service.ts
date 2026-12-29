@@ -6,48 +6,197 @@ import {
   NotFoundError,
   UnprocessableEntityError,
 } from '../../lib/errors.js';
-import type { AssignStaffInput, CreateShopInput, UpdateShopInput } from './shop.schemas.js';
+import type {
+  AssignStaffInput,
+  CreateShopInput,
+  RejectShopInput,
+  UpdateShopInput,
+} from './shop.schemas.js';
+import {
+  deleteProductImage,
+  uploadShopImage,
+  uploadVerificationDocument,
+} from '../../config/cloudinary.js';
+import { emitNotificationEvent } from '../notifications/notification.service.js';
+import { NotificationType } from '../../generated/prisma/index.js';
 
-export async function registerShop(ownerId: string, input: CreateShopInput) {
+export async function registerShop(
+  ownerId: string,
+  input: CreateShopInput,
+  files?: {
+    logo?: Express.Multer.File[];
+    coverImage?: Express.Multer.File[];
+    businessLicense?: Express.Multer.File[];
+    identityDocument?: Express.Multer.File[];
+  },
+) {
   const prisma = getPrisma();
 
-  return prisma.$transaction(async (tx) => {
-    const owner = await tx.user.findUnique({ where: { id: ownerId } });
-    if (!owner) {
-      throw new NotFoundError('Authenticated user not found');
+  const owner = await prisma.user.findUnique({ where: { id: ownerId } });
+  if (!owner) {
+    throw new NotFoundError('Authenticated user not found');
+  }
+  if (owner.status !== UserStatus.ACTIVE) {
+    throw new ForbiddenError('Inactive users cannot register shops');
+  }
+  if (owner.role !== UserRole.CUSTOMER) {
+    throw new ForbiddenError('Only customers may submit a new shop application');
+  }
+
+  const existing = await prisma.shop.findFirst({
+    where: { ownerId, status: { in: [ShopStatus.PENDING, ShopStatus.APPROVED] } },
+  });
+  if (existing?.status === ShopStatus.PENDING) {
+    throw new ConflictError('A pending shop application already exists');
+  }
+  if (existing?.status === ShopStatus.APPROVED) {
+    throw new ConflictError('An approved shop already exists for this account');
+  }
+
+  const rejected = await prisma.shop.findFirst({
+    where: { ownerId, status: ShopStatus.REJECTED },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  let logoUpload: Awaited<ReturnType<typeof uploadShopImage>> | undefined;
+  let coverUpload: Awaited<ReturnType<typeof uploadShopImage>> | undefined;
+  let licenseUpload: Awaited<ReturnType<typeof uploadVerificationDocument>> | undefined;
+  let identityUpload: Awaited<ReturnType<typeof uploadVerificationDocument>> | undefined;
+
+  try {
+    if (files?.logo?.[0]) {
+      logoUpload = await uploadShopImage(
+        files.logo[0].buffer,
+        files.logo[0].mimetype,
+        'smart-grocery/shops/logos',
+      );
     }
-    if (owner.status !== UserStatus.ACTIVE) {
-      throw new ForbiddenError('Inactive users cannot register shops');
+    if (files?.coverImage?.[0]) {
+      coverUpload = await uploadShopImage(
+        files.coverImage[0].buffer,
+        files.coverImage[0].mimetype,
+        'smart-grocery/shops/covers',
+      );
     }
-    if (owner.role === UserRole.ADMIN) {
-      throw new ForbiddenError('Administrators cannot register shops');
+    if (files?.businessLicense?.[0]) {
+      licenseUpload = await uploadVerificationDocument(
+        files.businessLicense[0].buffer,
+        files.businessLicense[0].mimetype,
+      );
+    }
+    if (files?.identityDocument?.[0]) {
+      identityUpload = await uploadVerificationDocument(
+        files.identityDocument[0].buffer,
+        files.identityDocument[0].mimetype,
+      );
     }
 
-    const shop = await tx.shop.create({
-      data: {
-        ownerId,
-        name: input.name,
-        address: input.address,
-        ...(input.phone !== undefined && { phone: input.phone }),
-        status: ShopStatus.PENDING,
-      },
+    const applicationData = {
+      ownerId,
+      name: input.name,
+      description: input.description,
+      businessCategory: input.businessCategory,
+      address: input.address,
+      ...(input.phone && { phone: input.phone }),
+      ...(input.email && { email: input.email }),
+      ...(input.alternativePhone && { alternativePhone: input.alternativePhone }),
+      ...(input.website && { website: input.website }),
+      country: input.country,
+      division: input.division,
+      district: input.district,
+      area: input.area,
+      ...(input.postalCode && { postalCode: input.postalCode }),
+      ...(input.latitude !== undefined && { latitude: input.latitude }),
+      ...(input.longitude !== undefined && { longitude: input.longitude }),
+      ...(input.openingTime && { openingTime: input.openingTime }),
+      ...(input.closingTime && { closingTime: input.closingTime }),
+      operatingDays: input.operatingDays ?? [],
+      pickupAvailable: input.pickupAvailable ?? true,
+      ...(input.businessRegistrationNumber && {
+        businessRegistrationNumber: input.businessRegistrationNumber,
+      }),
+      ...(input.additionalNotes && { additionalNotes: input.additionalNotes }),
+      termsAcceptedAt: new Date(),
+      status: ShopStatus.PENDING,
+      approvedById: null,
+      reviewedById: null,
+      approvedAt: null,
+      reviewedAt: null,
+      rejectionReason: null,
+      ...(logoUpload && { logoUrl: logoUpload.url, logoPublicId: logoUpload.publicId }),
+      ...(coverUpload && {
+        coverImageUrl: coverUpload.url,
+        coverImagePublicId: coverUpload.publicId,
+      }),
+      ...(licenseUpload && {
+        businessLicenseUrl: licenseUpload.url,
+        businessLicensePublicId: licenseUpload.publicId,
+      }),
+      ...(identityUpload && {
+        identityDocumentUrl: identityUpload.url,
+        identityDocumentPublicId: identityUpload.publicId,
+      }),
+    };
+
+    const shop = rejected
+      ? await prisma.shop.update({ where: { id: rejected.id }, data: applicationData })
+      : await prisma.shop.create({ data: applicationData });
+
+    await emitNotificationEvent({
+      resourceId: shop.id,
+      type: NotificationType.SYSTEM,
+      title: 'Shop Application Submitted',
+      message:
+        'Your shop registration application has been submitted successfully and is awaiting administrator review.',
+      recipientUserIds: [ownerId],
     });
 
-    if (owner.role !== UserRole.SHOP_OWNER) {
-      await tx.user.update({
-        where: { id: ownerId },
-        data: { role: UserRole.SHOP_OWNER },
-      });
-    }
-
     return shop;
-  });
+  } catch (error: unknown) {
+    await Promise.all([
+      logoUpload ? deleteProductImage(logoUpload.publicId).catch(() => undefined) : undefined,
+      coverUpload ? deleteProductImage(coverUpload.publicId).catch(() => undefined) : undefined,
+      licenseUpload ? deleteProductImage(licenseUpload.publicId).catch(() => undefined) : undefined,
+      identityUpload
+        ? deleteProductImage(identityUpload.publicId).catch(() => undefined)
+        : undefined,
+    ]);
+    throw error;
+  }
 }
 
 export async function listApprovedShops() {
   return getPrisma().shop.findMany({
     where: { status: ShopStatus.APPROVED },
     orderBy: { name: 'asc' },
+    select: {
+      id: true,
+      ownerId: true,
+      name: true,
+      description: true,
+      businessCategory: true,
+      logoUrl: true,
+      coverImageUrl: true,
+      address: true,
+      phone: true,
+      email: true,
+      website: true,
+      country: true,
+      division: true,
+      district: true,
+      area: true,
+      postalCode: true,
+      latitude: true,
+      longitude: true,
+      openingTime: true,
+      closingTime: true,
+      operatingDays: true,
+      pickupAvailable: true,
+      status: true,
+      approvedAt: true,
+      createdAt: true,
+      updatedAt: true,
+    },
   });
 }
 
@@ -59,6 +208,7 @@ export async function listMyShops(userId: string, role: UserRole) {
       orderBy: { createdAt: 'asc' },
     });
   }
+
   if (role === UserRole.SHOP_STAFF) {
     const membership = await prisma.shopStaff.findUnique({
       where: { userId },
@@ -69,9 +219,66 @@ export async function listMyShops(userId: string, role: UserRole) {
   throw new ForbiddenError('Shop role required');
 }
 
+export async function getMyApplication(ownerId: string) {
+  const shop = await getPrisma().shop.findFirst({
+    where: { ownerId },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (!shop) {
+    throw new NotFoundError('Shop application not found');
+  }
+  return shop;
+}
+
+export async function getShopApplication(shopId: string) {
+  const shop = await getPrisma().shop.findUnique({
+    where: { id: shopId },
+    include: {
+      owner: {
+        select: { id: true, name: true, email: true, phone: true },
+      },
+      reviewedBy: {
+        select: { id: true, name: true, email: true },
+      },
+    },
+  });
+  if (!shop) {
+    throw new NotFoundError('Shop application not found');
+  }
+  return shop;
+}
+
 export async function getShop(shopId: string) {
   const shop = await getPrisma().shop.findFirst({
     where: { id: shopId, status: ShopStatus.APPROVED },
+    select: {
+      id: true,
+      ownerId: true,
+      name: true,
+      description: true,
+      businessCategory: true,
+      logoUrl: true,
+      coverImageUrl: true,
+      address: true,
+      phone: true,
+      email: true,
+      website: true,
+      country: true,
+      division: true,
+      district: true,
+      area: true,
+      postalCode: true,
+      latitude: true,
+      longitude: true,
+      openingTime: true,
+      closingTime: true,
+      operatingDays: true,
+      pickupAvailable: true,
+      status: true,
+      approvedAt: true,
+      createdAt: true,
+      updatedAt: true,
+    },
   });
   if (!shop) {
     throw new NotFoundError('Shop not found');
@@ -111,18 +318,42 @@ export async function approveShop(adminId: string, shopId: string) {
   if (shop.status === ShopStatus.APPROVED) {
     throw new ConflictError('Shop is already approved');
   }
+  if (shop.status !== ShopStatus.PENDING) {
+    throw new ConflictError('Only pending shop applications can be approved');
+  }
 
-  return prisma.shop.update({
-    where: { id: shopId },
-    data: {
-      status: ShopStatus.APPROVED,
-      approvedById: adminId,
-      approvedAt: new Date(),
-    },
+  const approved = await prisma.$transaction(async (tx) => {
+    const updated = await tx.shop.update({
+      where: { id: shopId },
+      data: {
+        status: ShopStatus.APPROVED,
+        approvedById: adminId,
+        reviewedById: adminId,
+        approvedAt: new Date(),
+        reviewedAt: new Date(),
+        rejectionReason: null,
+      },
+    });
+    await tx.user.update({
+      where: { id: shop.ownerId },
+      data: { role: UserRole.SHOP_OWNER },
+    });
+    return updated;
   });
+
+  await emitNotificationEvent({
+    resourceId: shopId,
+    type: NotificationType.SYSTEM,
+    title: 'Shop Application Approved',
+    message:
+      'Your shop registration application has been approved. You can now access your Shop Owner dashboard.',
+    recipientUserIds: [shop.ownerId],
+  });
+
+  return approved;
 }
 
-export async function rejectShop(adminId: string, shopId: string) {
+export async function rejectShop(adminId: string, shopId: string, input: RejectShopInput) {
   const prisma = getPrisma();
   const shop = await prisma.shop.findUnique({ where: { id: shopId } });
   if (!shop) {
@@ -131,15 +362,33 @@ export async function rejectShop(adminId: string, shopId: string) {
   if (shop.status === ShopStatus.REJECTED) {
     throw new ConflictError('Shop is already rejected');
   }
+  if (shop.status !== ShopStatus.PENDING) {
+    throw new ConflictError('Only pending shop applications can be rejected');
+  }
 
-  return prisma.shop.update({
-    where: { id: shopId },
-    data: {
-      status: ShopStatus.REJECTED,
-      approvedById: adminId,
-      approvedAt: null,
-    },
+  const rejected = await prisma.$transaction(async (tx) =>
+    tx.shop.update({
+      where: { id: shopId },
+      data: {
+        status: ShopStatus.REJECTED,
+        reviewedById: adminId,
+        reviewedAt: new Date(),
+        approvedById: null,
+        approvedAt: null,
+        rejectionReason: input.reason,
+      },
+    }),
+  );
+
+  await emitNotificationEvent({
+    resourceId: shopId,
+    type: NotificationType.SYSTEM,
+    title: 'Shop Application Rejected',
+    message: `Your shop registration application requires changes. Administrator feedback: ${input.reason}`,
+    recipientUserIds: [shop.ownerId],
   });
+
+  return rejected;
 }
 
 export async function listPendingShops() {
