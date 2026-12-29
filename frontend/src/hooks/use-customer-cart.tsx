@@ -22,17 +22,55 @@ interface CustomerCartContextValue {
   clearCart: () => void;
 }
 
+const CART_STORAGE_KEY = "smart-grocery:customer-cart";
 const emptyCart: CustomerCart = { shopId: null, items: {} };
+
+function readStoredCart(): CustomerCart {
+  if (typeof window === "undefined") return emptyCart;
+  try {
+    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) return emptyCart;
+    const parsed = JSON.parse(raw) as Partial<CustomerCart>;
+    if (
+      (parsed.shopId === null || typeof parsed.shopId === "string") &&
+      parsed.items &&
+      typeof parsed.items === "object"
+    ) {
+      return { shopId: parsed.shopId, items: parsed.items };
+    }
+  } catch {
+    // Ignore corrupted storage entries
+  }
+  return emptyCart;
+}
+
 const CustomerCartContext = createContext<CustomerCartContextValue | null>(
   null,
 );
 
 export function CustomerCartProvider({ children }: { children: ReactNode }) {
-  const [cart, setCart] = useState<CustomerCart>(emptyCart);
+  const [cart, setCart] = useState<CustomerCart>(() => readStoredCart());
 
   const updateCart = useCallback(
     (update: (current: CustomerCart) => CustomerCart) => {
-      setCart(update);
+      setCart((current) => {
+        const next = update(current);
+        if (typeof window !== "undefined") {
+          try {
+            if (next.shopId && Object.keys(next.items).length > 0) {
+              window.localStorage.setItem(
+                CART_STORAGE_KEY,
+                JSON.stringify(next),
+              );
+            } else {
+              window.localStorage.removeItem(CART_STORAGE_KEY);
+            }
+          } catch {
+            // Ignore storage quota / privacy errors
+          }
+        }
+        return next;
+      });
     },
     [],
   );

@@ -10,7 +10,7 @@ export function Card({
 }) {
   return (
     <CardMotion
-      className={`rounded-2xl border border-emerald-100/90 bg-gradient-to-br from-white via-white to-emerald-50/70 p-5 shadow-lg shadow-emerald-950/[0.045] ring-1 ring-white/80 transition-shadow duration-200 hover:shadow-xl hover:shadow-emerald-950/[0.08] ${className}`}
+      className={`rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-shadow duration-200 hover:shadow-md sm:p-6 ${className}`}
     >
       {children}
     </CardMotion>

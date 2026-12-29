@@ -21,7 +21,12 @@ export function CustomerOrdersList() {
         <ErrorState message="Could not load orders." />
       )}
       {orders.data?.orders.length === 0 && (
-        <p className="text-sm text-slate-600">No orders yet.</p>
+        <Card>
+          <p className="text-sm font-medium text-slate-700">No orders yet.</p>
+          <p className="mt-1 text-sm text-slate-500">
+            Browse an approved shop to place your first grocery pre-order.
+          </p>
+        </Card>
       )}
       <div className="grid gap-4">
         {orders.data?.orders.map((order) => (
@@ -36,11 +41,11 @@ export function CustomerOrdersList() {
               <OrderStatusBadge status={order.status} />
             </div>
             <p className="mt-3 text-sm text-slate-600">
-              {order.items.length} items · Total ৳{order.total}
+              {order.items.length} {order.items.length === 1 ? "item" : "items"} · Total ৳{order.total}
             </p>
             <Link
               href={`/customer/orders/${order.id}`}
-              className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold underline"
+              className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-emerald-700 transition-colors hover:text-emerald-800 hover:underline"
             >
               View order details and actions
             </Link>

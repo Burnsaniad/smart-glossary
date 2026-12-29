@@ -18,11 +18,9 @@ export default function Home() {
             />
             Smart Grocery Planner
           </div>
-          <h1 className="max-w-3xl text-4xl font-extrabold leading-[1.08] tracking-tight text-slate-950 sm:text-5xl md:text-6xl lg:text-7xl">
+          <h1 className="max-w-3xl text-4xl font-extrabold leading-[1.1] tracking-tight text-slate-950 sm:text-5xl md:text-6xl lg:text-7xl">
             Plan groceries and collect pre-orders with{" "}
-            <span className="bg-linear-to-r from-emerald-700 via-teal-600 to-violet-600 bg-clip-text pb-2 text-transparent">
-              less waiting.
-            </span>
+            <span className="inline-block text-emerald-700">less waiting.</span>
           </h1>
           <p className="mt-6 max-w-xl text-base leading-7 text-slate-600 sm:text-lg sm:leading-8">
             Browse local shops, keep your lists in order, and spend less time
